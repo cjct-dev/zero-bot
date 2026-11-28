@@ -944,6 +944,11 @@ key, real audio), say so plainly rather than implying it was.
 - When several agents share this PC: compile through `.local-notes/tools/buildlock` (four
   compiles at a time, memory is short), build a checkout only with `.local-notes/tools/repobuild`
   (one build per checkout), and give test servers ephemeral ports.
+- The cases a release gate fails are partly the ones its own runs happened to draw badly, and the service's model
+  drifts from day to day. The 0.6.0 gate failed three cases against a baseline recorded three days earlier (6 in 6 to
+  3 in 6, and the like); 0.5.1's own build had slipped on the same cases that day, and fresh runs of both builds,
+  taking turns, gave 0.5.1 9 passes in 30 and 0.6.0 15 in 30. Before blaming the change, run the failing cases
+  again on both builds the same day, and decide how the evidence will be pooled before looking at what it gives.
 - Never edit the test scripts while a live run is going: a result's `case_hash` fingerprints its checks from their
   source on disk, so an edit part-way through crashed the scored set's held-out run at its last case and lost
   three repeats (40 minutes). Run what changed afterwards, or in another checkout.
