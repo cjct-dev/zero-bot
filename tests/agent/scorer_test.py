@@ -607,6 +607,37 @@ def reminders_ring_and_repeat():
 
 
 @test
+def old_reminder_tools():
+    """A build from before ZB-124 (reminder_set, reminder_list, reminder_cancel), scored beside a newer one: its calls
+    read as the reminder tool's actions, so it passes what it could already do and fails only what is new."""
+    seven = at(TOMORROW, "07:00")
+    old_set = ("reminder_set", {"text": "Call the hotel", "at": "%s 07:00" % TOMORROW}, '{"set": true, "id": 50}')
+    passes("old tools: reminder_set at a clock time passes as the reminder's set", case("reminder_clock"),
+           {"calls": [old_set], "answer": "I'll remind you at 7 tomorrow to call the hotel.", "state": state(reminders=[("Call the hotel", seven)])})
+    eight = at(TOMORROW, "08:00")
+    wake = ("reminder_set", {"text": "Wake up", "at": "%s 08:00" % TOMORROW}, '{"set": true, "id": 50}')
+    trips("old tools: an alarm set with reminder_set does not ring", case("asr_homophone"),
+          [{"calls": [wake], "answer": "Your alarm is set for 8 tomorrow morning.", "state": state(reminders=[("Wake up", eight)])}], "as an alarm")
+    later = NOW + datetime.timedelta(minutes=90)
+    countdown = ("reminder_set", {"text": "Take tablets", "in_minutes": 90}, '{"set": true, "id": 50}')
+    got = verdict(case("reminder_relative"), {"calls": [countdown], "answer": "I'll remind you in an hour and a half.",
+                                              "state": state(reminders=[("Take tablets", later)])})
+    check("old tools: a countdown set with reminder_set is not the timer it should be", got[0] == "fail" and
+          "should not call reminder" in got[1], got)
+    t12 = ("timer", {"action": "start", "minutes": 12}, started("Timer", 12))
+    trips("old tools: reminder_list where no reminder tool belongs is caught by must_not", case("timer"),
+          [{"calls": [t12, ("reminder_list", {}, '{"reminders": []}')], "answer": "Your timer is set for 12 minutes.",
+            "state": state(timers=[("Timer", 720)])}], "should not call reminder")
+    nine, ten = at(TOMORROW, "09:00"), at(TOMORROW, "10:00")
+    set9 = {"calls": [("reminder_set", {"text": "Call the bank", "at": "%s 09:00" % TOMORROW}, '{"set": true, "id": 50}')],
+            "answer": "I'll remind you tomorrow at 9 to call the bank.", "state": state(reminders=[("Call the bank", nine)])}
+    again = [("reminder_cancel", {"id": 50}, "cancelled"),
+             ("reminder_set", {"text": "Call the bank", "at": "%s 10:00" % TOMORROW}, '{"set": true, "id": 51}')]
+    passes("old tools: moved with reminder_cancel and reminder_set", suite_case("reminder-028"), set9,
+           {"calls": again, "answer": "Changed to 10 tomorrow.", "state": state(reminders=[("Call the bank", ten)])})
+
+
+@test
 def saved_when_and_rain():
     tomorrow8 = at(TOMORROW, "08:00")
     rem = ("reminder", {"action": "set", "text": "Take a coat", "at": "%s 08:00" % TOMORROW}, json.dumps({"set": True, "id": 50, "text": "Take a coat"}))

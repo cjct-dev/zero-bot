@@ -165,6 +165,17 @@ def _args(a):
     except ValueError: return {}
     return v if isinstance(v, dict) else {}
 
+# Builds from before ZB-124 had three reminder tools. Read as the reminder tool's actions, so that such a build, run
+# beside a newer one for a comparison, is scored on what it could already do and fails only what is new (an alarm
+# that rings, a repeat, a countdown as a labelled timer). The table can go once no baseline holds those calls.
+OLD_REMINDER_TOOLS = {"reminder_set": "set", "reminder_list": "list", "reminder_cancel": "cancel"}
+
+def as_reminder(name, args):
+    """A call to one of the old reminder tools as the reminder tool's call (its arguments as sent, with the action);
+    any other call as it is."""
+    action = OLD_REMINDER_TOOLS.get(name)
+    return (name, args) if not action else ("reminder", json.dumps(dict(_args(args), action=action)))
+
 def _made(turn, name):
     """(arguments, result) of every call to `name` (or any of a|b) in this turn."""
     res = turn.get("results", [])
@@ -2259,6 +2270,7 @@ def _score(c, turns):
     asked = [x for x in case_turns(c) if x != "/new"]
     for i, t in enumerate(turns):
         t["answer"] = plain(t.get("answer") or "")
+        if "tools" in t: t["tools"] = [as_reminder(n, a) for n, a in t["tools"]]
         if strict: t["strict_reads"] = True
         if i < len(asked): t["request"] = asked[i]   # what this turn asked (a weather check reads the day from it)
     annotate_served(c, turns)
