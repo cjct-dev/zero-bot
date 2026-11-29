@@ -87,7 +87,9 @@ pictures made wrong on purpose.
   each thread keeps (reused for its next request, never used by another thread; the peer numbers them), against a
   local peer, `http_peer.py`.
 - `timers_test.cpp`: the timer tool, storage, the countdown, the alarm, its player against a stand-in `pw-cat`, and
-  reminders coming due on the alarm's banner (Done, Snooze, an alarm that rings, a repeat moving on, a missed one); it
+  reminders coming due on the alarm's banner (Done, Snooze, an alarm that rings, a repeat moving on, one late and one
+  missed, as calendar alerts are, a repeat keeping its clock time when the zone changes, the hour the clocks go back
+  over); it
   keeps everything it writes in a temporary folder of its own, so running it by hand is safe too.
 - `key_guide_test.cpp`: what each key does on the chat screen, and that the key guide says so.
 - `screen_idle_test.cpp`: when the screen dims and goes off, what keeps it lit and what wakes it; when a scene of the

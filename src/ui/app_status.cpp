@@ -125,7 +125,8 @@ void App::update_timers(unsigned long now_ms) {
 }
 
 // Timers that have ended and reminders that have come due: in the chat, and said. A timer and an alarm ring
-// (the alarm's banner); any other reminder chimes and is spoken. What came while the app was closed is only shown.
+// (the alarm's banner); any other reminder chimes and is spoken, with when it was due if it is late. What was
+// missed while the app was closed is only shown.
 void App::fired(const std::vector<timers::Fired> &list) {
     using Kind = timers::Fired::Kind;
     const bool speak = Settings::get().speak_replies;
@@ -145,9 +146,9 @@ void App::fired(const std::vector<timers::Fired> &list) {
             Agent::get().add_context("The timer \"" + f.label + "\" ended at " + at + " and its alarm rang.");
             continue;
         }
-        chat.add_alert(f.label);
-        Agent::get().add_context("The reminder \"" + f.label + "\" went off at " + at + ".");
-        if (f.kind == Kind::Reminder) audio::chime(2);
+        chat.add_alert(f.late ? f.label + " (due " + at + ")" : f.label);
+        Agent::get().add_context("The reminder \"" + f.label + "\" " + (f.late ? "was due at " + at + " and went off late." : "went off at " + at + "."));
+        if (!f.rings) audio::chime(2);
         if (speak) Agent::get().say(f.kind == Kind::Alarm ? f.label : "Reminder. " + f.label);
     }
     if (!names.empty() && speak && !muted) Agent::get().say("Time's up: " + names + ".");

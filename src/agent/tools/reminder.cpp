@@ -19,7 +19,9 @@ std::string set(const json &a, Context &ctx) {
     const bool alarm = bool_arg(a, "alarm", false);
     std::string text = clean_text(str_arg(a, "text"));
     if (text.empty() && alarm) text = "Alarm";
-    if (text.empty()) return fail("text is required: the words to say when the reminder goes off. If the user did not say what for, ask");
+    if (text.empty())
+        return fail("text is required: what to say when it goes off. For an alarm or a wake-up, send alarm true and leave text "
+                    "out; otherwise, if the user did not say what for, ask");
     if (text.size() > kMaxText) return fail("text must be under 300 characters");
     const std::string at = str_arg(a, "at");
     if (at.empty())

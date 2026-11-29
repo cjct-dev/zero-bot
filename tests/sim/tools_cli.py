@@ -291,8 +291,8 @@ def run_all(root):
     bins = [x for x in saved if x.get("text") == "Put the bins out"]
     check("a one-off reminder's record keeps the shape it always had",
           len(bank) == 1 and not any(k in bank[0] for k in ("repeat", "first", "alarm", "kind")), bank)
-    check("a repeat is kept with its first time", len(bins) == 1 and bins[0].get("repeat") == "weekly" and
-          bins[0].get("first") == bins[0].get("due"), bins)
+    check("a repeat is kept with its first time, as a clock time", len(bins) == 1 and bins[0].get("repeat") == "weekly" and
+          bins[0].get("first") == "2030-12-03 19:00", bins)
     # calendar_list lists the reminders that fall in its range beside the events, a weekly one each week.
     out = ok(r, "calendar_list", {"from": "2030-12-01", "to": "2030-12-14"}, '"reminders"', "Call the bank")
     listed = json.loads(out).get("reminders", [])

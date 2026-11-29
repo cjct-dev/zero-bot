@@ -510,6 +510,7 @@ std::vector<Fired> Alarm::poll(time_t now, unsigned long now_ms, bool recording,
         // closed. One set in this run rings however late its end is noticed (the microphone was
         // open for a long time): the app has been here all along.
         f.missed = r.carried && now - r.due >= kMissedAfter;
+        f.rings = !f.missed;
         if (!f.missed) {
             show(f, now_ms);
             rings = true;
@@ -531,11 +532,14 @@ std::vector<Fired> Alarm::poll_reminders(time_t now, unsigned long now_ms, bool 
         f.id = d.id;
         f.label = d.text;
         f.at = d.at;
-        // As for a timer: only one set by an earlier run can have come due while the app was closed.
-        f.missed = d.carried && now - d.at >= kMissedAfter;
+        // One rule for reminders and alerts, however long the app was closed: up to Store::kLateSeconds late,
+        // on the banner; later, missed. An alarm an earlier run left rings only on time, as a timer does.
+        f.missed = d.late > Store::kLateSeconds;
+        f.late = d.late >= kMissedAfter;
+        f.rings = d.alarm && !(d.carried && f.late);
         if (!f.missed) {
             show(f, now_ms);
-            rings = rings || f.rings();
+            rings = rings || f.rings;
         }
         out.push_back(f);
     }

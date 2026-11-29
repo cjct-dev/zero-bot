@@ -25,10 +25,13 @@ struct CalEvent {
 };
 
 // The first time something that began at `start` and comes round `repeat` ("" = once, "daily", "weekdays",
-// "weekly", "monthly" or "yearly") happens at or after `from`, or 0 if it never does again: a calendar
-// event, or a reminder. A yearly 29 February falls on the 28th in other years; a monthly 31st on the
-// month's last day; "weekdays" on Monday to Friday only.
+// "weekly", "monthly" or "yearly") happens at or after `from`, or 0 if it never does again. A yearly
+// 29 February falls on the 28th in other years; a monthly 31st on the month's last day; "weekdays" on
+// Monday to Friday only. Each time is the first one's clock time in the zone the device is in now. A
+// calendar event's start is an instant, read in that zone; a repeating reminder's first time is kept as
+// the clock time it was set for, so that a daily 07:00 still rings at 07:00 after the zone has changed.
 time_t next_occurrence(time_t start, const std::string &repeat, time_t from);
+time_t next_occurrence(const util::LocalTime &first, const std::string &repeat, time_t from);
 // The time of day an all-day event's alert is measured from (09:00), so that "on the day" is a
 // useful moment rather than midnight.
 time_t alert_base(const CalEvent &e, time_t occurrence);
@@ -45,7 +48,7 @@ struct Reminder {
     // fires, reckoned from its first time (a monthly 31st stays the 31st). An alarm rings until a key, as
     // a timer's alarm does; any other reminder chimes. Records from before repeats have none: once, chimed.
     std::string repeat;
-    time_t first = 0;          // a repeating reminder's first time
+    util::LocalTime first;     // a repeating reminder's first time, as a clock time (in the file "YYYY-MM-DD HH:MM")
     bool alarm = false;
     // Timers (countdowns: "a timer for ten minutes") are kept with the reminders, marked by kind,
     // and fire through the same check. Files from before timers have no kind: all reminders.
@@ -62,7 +65,8 @@ struct Reminder {
 struct Due {
     int id = 0;                // the reminder's (0 for a calendar alert)
     std::string text;          // what is shown and said: "Call the bank", "Dentist at 10:00"
-    time_t at = 0;             // when it was due
+    time_t at = 0;             // when it was due to go off
+    long late = 0;             // seconds since then; for an event entered after its alert's time, since it was entered
     bool alarm = false;        // a reminder set as an alarm: it rings until a key
     bool carried = false;      // a reminder set by an earlier run of the app (Reminder::carried)
 };
@@ -147,6 +151,9 @@ public:
     // Reminders and calendar alerts that have just become due, each returned once: a one-off reminder
     // leaves the list, a repeating one moves on to its next time after `now`, an event is marked.
     std::vector<Due> take_due_alerts(time_t now);
+    // How far back the calendar looks for an event whose alert is still to come up, and how late an alert or a
+    // reminder may be and still come up on the banner (Alarm::poll_reminders): older, it is only shown as missed.
+    static constexpr long kLateSeconds = 6 * 3600;
 
 private:
     // Saving. The UI thread takes mtx_ every second, and a card can take a long while to write to, so no
@@ -160,6 +167,7 @@ private:
     void queue(const char *file, json contents);   // with mtx_ held
     void write_queued();                           // without it
     void timers_changed();      // with mtx_ held
+    void follow_zone(time_t now);   // with mtx_ held: a repeat's next time again, in the zone the device is in now
     time_t reckon_locked(time_t now, long long &offset_ms) const;
     std::mutex mtx_;
     std::mutex write_mtx_;                         // one writer at a time, so the newest contents are written last
@@ -170,6 +178,7 @@ private:
     std::vector<Reminder> ended_;   // timers that have ended recently (not stored)
     int next_id_ = 1;
     bool timers_unsaved_ = false;   // take_ended_timers has changed the list since the file was written
+    int zone_seen_ = -1;            // util::timezone_changes() when the reminders' next times were last reckoned
     std::atomic<time_t> next_end_{0};
     std::atomic<int> revision_{0};
     // Wall minus steady clock as of the last follow_clock: what the timers set in this run are

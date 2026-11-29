@@ -1489,7 +1489,8 @@ void App::shots_sample_data(Shots &shots) {
     store.add_memory("Allergic to shellfish");
     store.add_memory("Prefers window seats");
     store.add_reminder("Call the hotel", t0 + 5400);   // fixed, like the timers: the Reminders page shows it
-    store.add_reminder("Put the bins out", t0 + 2 * 86400 + 7 * 3600, "weekly");
+    store.add_reminder("Wake up", t0 + 3 * 86400 - 3600, "weekdays", true);   // an alarm: the bell before its name
+    store.add_reminder("Put the bins out", t0 + 4 * 86400 + 11 * 3600, "weekly");
     shots.food = store.add_timer("Food out of the oven", 300, t0);
     store.add_timer("Study", 3600, t0 + 19);
     timers::fix_clock(t0 + 60);                    // what the Reminders page counts down from

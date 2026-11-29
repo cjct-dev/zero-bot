@@ -127,10 +127,16 @@ remind me to take my pills"). An alarm is a reminder that rings: "wake me at 7",
   whatever you press; one that does not is gone once it is done.
 - **Ask** "what reminders have I got?", "what have I got tomorrow?" (your calendar and reminders
   together), "cancel my 7 o'clock alarm". *Settings → Your data → Reminders and timers* lists each
-  with when it next goes off and how often it repeats, to cancel one or all.
-- **Reminders only go off while the app is running.** One that came due while it was closed is
-  shown as missed when you open it again, and not rung or spoken, unless it came due less than two
-  minutes before; a repeating one then waits for its next time.
+  with when it next goes off and how often it repeats (an alarm with a bell before its name), to cancel
+  one or all.
+- **Reminders only go off while the app is running.** One that came due while it was closed comes up
+  on the banner with a chime when you open it again, if it was due less than six hours before (the chat
+  says when it was due; an alarm chimes rather than rings, unless it was due less than two minutes
+  before); older ones are shown as missed. A calendar event's alert follows the same rule, and a
+  repeating reminder then waits for its next time.
+- **Travelling**: a repeating reminder keeps its clock time when the time zone changes ("every day at
+  7" rings at 7 where you are now); a one-off reminder, like a calendar event, stays the moment it was
+  set for.
 
 ### Breathing exercise
 

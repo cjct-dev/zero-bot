@@ -995,7 +995,8 @@ void test_repeating_reminder() {
     CHECK(left.size() == 1 && left[0].id == pills && left[0].due == T0 + 3 * 86400);   // Monday
     store.load();                                                  // the app is closed and opened again
     left = store.reminders();
-    CHECK(left.size() == 1 && left[0].repeat == "weekdays" && left[0].first == T0 && left[0].due == T0 + 3 * 86400);
+    CHECK(left.size() == 1 && left[0].repeat == "weekdays" && left[0].due == T0 + 3 * 86400);
+    CHECK(left.size() == 1 && left[0].first.day == 15 && left[0].first.hour == 8 && left[0].first.minute == 0);   // Fri 15 Jan, 08:00
     const std::vector<Reminder> fortnight = store.reminders_between(T0, T0 + 14 * 86400);
     CHECK_EQ(fortnight.size(), 9);                                 // Mon to Fri, then Mon to Thu
     CHECK(!fortnight.empty() && fortnight[0].due == T0 + 3 * 86400 && fortnight.back().due == T0 + 13 * 86400);
@@ -1004,7 +1005,7 @@ void test_repeating_reminder() {
     reset_store();
     store.add_reminder("Walk", T0 - 86400, "daily", false, T0 + 3600);
     left = store.reminders();
-    CHECK(left.size() == 1 && left[0].due == T0 + 86400 && left[0].first == T0 - 86400);
+    CHECK(left.size() == 1 && left[0].due == T0 + 86400 && left[0].first.day == 14);
 
     // A monthly 31st: the last day of a shorter month, and the 31st again after it.
     reset_store();
@@ -1017,37 +1018,125 @@ void test_repeating_reminder() {
     CHECK(store.reminders()[0].repeat == "monthly");
     // On disk: the repeat and its first time.
     const json file = util::load_json(util::data_dir() + "/reminders.json", json::array());
-    CHECK(file.size() == 1 && file[0].value("repeat", "") == "monthly" && file[0].value("first", 0LL) == jan31 &&
+    CHECK(file.size() == 1 && file[0].value("repeat", "") == "monthly" && file[0].value("first", "") == "2027-01-31 09:00" &&
           !file[0].contains("alarm"));
 }
 
-// What came due while the app was closed is shown, not rung or put on the banner, by the timers' rule: carried over
-// from an earlier run and noticed two minutes late or more. A repeating one moves on to its next time from now, once,
-// however many times it went by. One set in this run is never missed.
+// What came due while the app was closed: one rule for reminders and calendar alerts (the owner, 2026-11-29). Up
+// to six hours late it comes up on the banner, chimed, with Done and Snooze, the chat saying when it was due; an
+// alarm an earlier run left rings only on time (under two minutes late, as a timer). Later than six hours it is
+// only shown, as missed. A repeating one moves on to its next time from now, once, however many times it went by.
 void test_missed_reminders() {
     reset_store();
     Store &store = Store::get();
-    store.add_reminder("Long gone", T0 - 600);
+    store.add_reminder("Ten minutes ago", T0 - 600);
     store.add_reminder("Just now", T0 - 90, "", true);
+    store.add_reminder("Late alarm", T0 - 600, "", true);
+    store.add_reminder("Long gone", T0 - 7 * 3600);
     store.add_reminder("Every morning", T0 - 3 * 86400, "daily", false, T0 - 3 * 86400);
     store.load();
     FakeSound fs;
     Alarm alarm(fs.sound());
     const std::vector<timers::Fired> due = alarm.poll_reminders(T0, 1000, false, false);
-    CHECK_EQ(due.size(), 3);
-    for (const timers::Fired &f : due) CHECK(f.missed == (f.label != "Just now"));
-    CHECK(labels(alarm) == std::vector<std::string>{"Just now"});
-    CHECK_EQ(fs.starts, 1);                                        // the alarm under two minutes late rings
-    const std::vector<Reminder> left = store.reminders();
+    CHECK_EQ(due.size(), 5);
+    for (const timers::Fired &f : due) {
+        CHECK(f.missed == (f.label == "Long gone" || f.label == "Every morning"));
+        CHECK(f.late == (f.label != "Just now"));
+        CHECK(f.rings == (f.label == "Just now"));
+    }
+    CHECK(labels(alarm) == std::vector<std::string>({"Ten minutes ago", "Just now", "Late alarm"}));
+    CHECK_EQ(fs.starts, 1);                                        // only the alarm under two minutes late rings
+    std::vector<Reminder> left = store.reminders();
     CHECK(left.size() == 1 && left[0].text == "Every morning" && left[0].due == T0 + 86400);
+    CHECK(alarm.key(false, true, T0 + 5) == Alarm::Key::Snooze);   // snoozed, the late alarm rings next time
+    left = store.reminders();
+    CHECK(std::count_if(left.begin(), left.end(), [](const Reminder &r) { return r.text == "Late alarm" && r.alarm; }) == 1);
+
+    // Calendar alerts by the same rule: half an hour late, on the banner; seven hours late (an all-day event's
+    // 09:00 alert, noticed at 16:00), missed. Each comes up once.
+    reset_store();
+    CalEvent call;
+    call.title = "Call";
+    call.start = T0 + 3600;
+    call.remind_min = 60;                                          // its alert at T0
+    store.add_event(call);
+    CHECK_EQ(alarm.poll_reminders(T0 + 1800, 2000, false, false).size(), 1);
+    CHECK(alarm.shown().size() == 1 && alarm.shown()[0].late && !alarm.shown()[0].missed && alarm.shown()[0].at == T0);
+    CHECK(alarm.poll_reminders(T0 + 1801, 2000, false, false).empty());
     alarm.stop();
+    CalEvent day;
+    day.title = "Bins";
+    day.all_day = true;
+    day.start = util::start_of_day(T0);
+    day.remind_min = 0;                                            // its alert at 09:00 on the day
+    store.add_event(day);
+    std::vector<timers::Fired> fired = alarm.poll_reminders(util::start_of_day(T0) + 16 * 3600, 3000, false, false);
+    CHECK(fired.size() == 1 && fired[0].missed && !alarm.showing());
+    CHECK(alarm.poll_reminders(util::start_of_day(T0) + 16 * 3600 + 1, 3000, false, false).empty());
 
     reset_store();
     store.add_reminder("This run", T0 - 600);                      // the microphone was open a long while
     CHECK_EQ(alarm.poll_reminders(T0, 2000, true, false).size(), 0);   // it waits while it is open
     const std::vector<timers::Fired> late = alarm.poll_reminders(T0, 2000, false, false);
-    CHECK(late.size() == 1 && !late[0].missed && alarm.showing());
+    CHECK(late.size() == 1 && !late[0].missed && late[0].late && alarm.showing());
     alarm.stop();
+    store.add_reminder("Wake up", T0 - 600, "", true);             // an alarm set in this run rings however late
+    fired = alarm.poll_reminders(T0, 4000, false, false);
+    CHECK(fired.size() == 1 && fired[0].rings && alarm.sounding());
+    alarm.stop();
+}
+
+// A repeating reminder keeps its clock time in the zone the device is in now: "every day at 7", set in London,
+// rings at 07:00 in New York once the zone has changed, and a one-off stays the instant it was (the owner,
+// 2026-11-29). The calendar keeps its start as an instant (its tools, editor and file would all need a clock time).
+void test_zone_change() {
+    reset_store();
+    Store &store = Store::get();
+    util::apply_timezone("Europe/London");
+    const time_t seven = util::make_local(2027, 1, 18, 7, 0);
+    store.add_reminder("Wake up", seven, "daily", true, seven - 3600);
+    store.add_reminder("Flight", seven + 6 * 3600);
+    util::apply_timezone("America/New_York");
+    std::vector<Reminder> left = store.reminders();
+    CHECK(left.size() == 2);
+    for (const Reminder &r : left) {
+        if (r.text == "Wake up") CHECK_EQ(util::format_time(r.due, "%Y-%m-%d %H:%M"), "2027-01-18 07:00");   // New York's 07:00
+        else CHECK_EQ(r.due, seven + 6 * 3600);                                                       // the instant it was
+    }
+    const time_t ny_seven = util::make_local(2027, 1, 18, 7, 0);
+    CHECK_EQ(store.take_due_alerts(ny_seven).size(), 1);
+    left = store.reminders();
+    for (const Reminder &r : left)
+        if (r.text == "Wake up") CHECK_EQ(util::format_time(r.due, "%Y-%m-%d %H:%M"), "2027-01-19 07:00");
+    store.load();                                                  // kept so across a restart
+    for (const Reminder &r : store.reminders())
+        if (r.text == "Wake up") CHECK_EQ(util::format_time(r.due, "%Y-%m-%d %H:%M"), "2027-01-19 07:00");
+    util::apply_timezone("UTC");
+}
+
+// The hour the clocks go back over happens twice. A daily reminder (or calendar event) at 01:30 that night came
+// round twice, an hour apart, when the clock time was read the way the C library's previous call suggested; it is
+// always the first of the two now.
+void test_clocks_go_back() {
+    reset_store();
+    Store &store = Store::get();
+    util::apply_timezone("Europe/London");
+    const time_t first = util::make_local(2026, 10, 25, 1, 30);
+    CHECK_EQ(util::format_time(first, "%H:%M %Z"), "01:30 BST");
+    store.add_reminder("Pills", first, "daily", false, first - 60);
+    util::make_local(2026, 12, 1, 12, 0);                          // a winter time read just before
+    CHECK_EQ(store.take_due_alerts(first).size(), 1);
+    util::make_local(2026, 12, 1, 12, 0);
+    const std::vector<Reminder> left = store.reminders();
+    CHECK(left.size() == 1 && util::format_time(left[0].due, "%Y-%m-%d %H:%M") == "2026-10-26 01:30");
+    CalEvent e;
+    e.title = "Pills";
+    e.start = first;
+    e.repeat = "daily";
+    store.add_event(e);
+    util::make_local(2026, 12, 1, 12, 0);
+    CHECK_EQ(store.events_between(first - 3600, first + 26 * 3600).size(), 2);   // the 25th and the 26th, not three
+    util::apply_timezone("UTC");
 }
 
 void test_alarm_waits_while_recording() {
@@ -1352,6 +1441,8 @@ int main() {
     run("reminders: one banner with timers", test_banner_shared);
     run("reminders: repeating", test_repeating_reminder);
     run("reminders: missed", test_missed_reminders);
+    run("reminders: a change of zone", test_zone_change);
+    run("reminders: the hour that happens twice", test_clocks_go_back);
     run("music hold", test_music_hold);
     run("more time after the alarm", test_more_time_after_the_alarm);
     run("more time: which timer", test_more_time_which_timer);

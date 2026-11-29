@@ -249,9 +249,11 @@ void open_reminders(Menu &menu) {
         const auto list = Store::get().reminders();
         for (auto &r : list) {
             const int id = r.id;
-            // When it next goes off, and how often a repeating one comes round: "Tomorrow 19:00, weekly".
+            // When it next goes off, and how often a repeating one comes round: "Tomorrow 19:00, weekly". An alarm has
+            // the bell before its name, which a long value never cuts off.
             const std::string often = r.repeat.empty() ? "" : ", " + r.repeat;
-            items.push_back(MenuItem::val(r.text.empty() ? "Timer" : r.text, [r, often] { return util::friendly_when(r.due) + often; }, [&menu, id] {
+            const std::string name = (r.alarm ? LV_SYMBOL_BELL " " : "") + (r.text.empty() ? std::string("Timer") : r.text);
+            items.push_back(MenuItem::val(name, [r, often] { return util::friendly_when(r.due) + often; }, [&menu, id] {
                 menu.confirm("Cancel this reminder?", "Cancel reminder", [id] { Store::get().delete_reminder(id); });
             }));
         }

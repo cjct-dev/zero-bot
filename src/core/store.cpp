@@ -11,10 +11,22 @@ Store &Store::get() {
 
 static std::string path_of(const char *name) { return util::data_dir() + "/" + name; }
 
+// A repeating reminder's first time in its file: the clock time it was set for, "YYYY-MM-DD HH:MM".
+static std::string clock_text(const util::LocalTime &t) {
+    char buf[40];
+    snprintf(buf, sizeof(buf), "%04d-%02d-%02d %02d:%02d", t.year, t.month, t.day, t.hour, t.minute);
+    return buf;
+}
+
+static bool read_clock(const std::string &text, util::LocalTime &t) {
+    return sscanf(text.c_str(), "%d-%d-%d %d:%d", &t.year, &t.month, &t.day, &t.hour, &t.minute) == 5 && t.year > 0;
+}
+
 void Store::load() {
     std::lock_guard<std::mutex> lk(mtx_);
     events_.clear(); reminders_.clear(); memories_.clear(); ended_.clear();
     timers_unsaved_ = false;
+    zone_seen_ = util::timezone_changes();   // the file's next times were reckoned in the zone the app has
     clock_known_ = false;
     int max_id = 0;
     for (auto &j : util::load_json(path_of("calendar.json"), json::array())) {
@@ -45,9 +57,8 @@ void Store::load() {
             }
         } else {   // records from before repeats and alarms have neither: once, chimed
             r.repeat = jget(j, "repeat", std::string());
-            r.first = jget<long long>(j, "first", 0);
             r.alarm = jget(j, "alarm", false);
-            if (!r.repeat.empty() && r.first <= 0) r.first = r.due;
+            if (!r.repeat.empty() && !read_clock(jget(j, "first", std::string()), r.first)) r.first = util::local_fields(r.due);
         }
         if (r.id > 0) { reminders_.push_back(r); max_id = std::max(max_id, r.id); }
     }
@@ -84,7 +95,7 @@ void Store::save_reminders() {
         // A one-off reminder that chimes keeps the shape it always had.
         if (!r.repeat.empty()) {
             j["repeat"] = r.repeat;
-            j["first"] = static_cast<long long>(r.first);
+            j["first"] = clock_text(r.first);
         }
         if (r.alarm) j["alarm"] = true;
         arr.push_back(j);
@@ -147,12 +158,13 @@ std::vector<CalEvent> Store::events() {
     return out;
 }
 
-time_t next_occurrence(time_t start, const std::string &repeat, time_t from) {
+// The walk itself: `s` is `start`'s clock time.
+static time_t next_time(time_t start, const util::LocalTime &s, const std::string &repeat, time_t from) {
     const bool weekdays = repeat == "weekdays";
     auto weekend = [](time_t t) { const int wd = util::local_fields(t).weekday; return wd == 0 || wd == 6; };
     if (start >= from && !(weekdays && weekend(start))) return start;
     if (repeat.empty()) return 0;
-    const util::LocalTime s = util::local_fields(start), f = util::local_fields(from);
+    const util::LocalTime f = util::local_fields(from);
     if (repeat == "daily" || repeat == "weekly" || weekdays) {
         const int step = repeat == "weekly" ? 7 : 1;
         // Start a little short of the target and walk up; whole days in local time, so a clock
@@ -180,6 +192,14 @@ time_t next_occurrence(time_t start, const std::string &repeat, time_t from) {
         }
     }
     return 0;
+}
+
+time_t next_occurrence(time_t start, const std::string &repeat, time_t from) {
+    return next_time(start, util::local_fields(start), repeat, from);
+}
+
+time_t next_occurrence(const util::LocalTime &first, const std::string &repeat, time_t from) {
+    return next_time(util::make_local(first.year, first.month, first.day, first.hour, first.minute), first, repeat, from);
 }
 
 int years_marked(const CalEvent &e, time_t occurrence) {
@@ -263,7 +283,9 @@ void Store::clear_events() {
 
 // ---------------------------------------------------------------- reminders
 std::vector<Reminder> Store::reminders() {
+    WriteAfter write(*this);
     std::lock_guard<std::mutex> lk(mtx_);
+    follow_zone(time(nullptr));
     std::vector<Reminder> out;
     for (auto &r : reminders_)
         if (!r.fired && !r.timer()) out.push_back(r);
@@ -295,8 +317,8 @@ int Store::add_reminder(const std::string &text, time_t at, const std::string &r
     r.due = at;
     if (!repeat.empty()) {
         r.repeat = repeat;
-        r.first = at;
-        r.due = next_occurrence(at, repeat, std::max(at, now ? now : time(nullptr)));
+        r.first = util::local_fields(at);
+        r.due = next_occurrence(r.first, repeat, std::max(at, now ? now : time(nullptr)));
         if (!r.due) return 0;
     }
     reminders_.push_back(r);
@@ -321,6 +343,23 @@ void Store::clear_reminders() {
     reminders_.erase(std::remove_if(reminders_.begin(), reminders_.end(), [](const Reminder &r) { return !r.timer(); }),
                      reminders_.end());
     save_reminders();
+}
+
+// The zone has changed since the repeating reminders' next times were reckoned (set_timezone, a journey): each
+// coming one is reckoned again from its first clock time in the new zone, from 14 hours before the old next
+// time (the same day's clock time in the new zone lies within that, and the time before, a day or more earlier,
+// has gone off already) but not before now. One already due stays due; one-off reminders are instants and stay.
+void Store::follow_zone(time_t now) {
+    const int zone = util::timezone_changes();
+    if (zone == zone_seen_) return;
+    zone_seen_ = zone;
+    bool moved = false;
+    for (auto &r : reminders_) {
+        if (r.timer() || r.repeat.empty() || r.due <= now) continue;
+        const time_t next = next_occurrence(r.first, r.repeat, std::max(r.due - 14 * 3600, now));
+        if (next && next != r.due) { r.due = next; moved = true; }
+    }
+    if (moved) save_reminders();
 }
 
 // ---------------------------------------------------------------- timers
@@ -560,15 +599,17 @@ void Store::clear_memories() {
 std::vector<Due> Store::take_due_alerts(time_t now) {
     WriteAfter write(*this);
     std::lock_guard<std::mutex> lk(mtx_);
+    follow_zone(now);
     std::vector<Due> out;
     bool cal_dirty = false, rem_dirty = false;
     for (auto &e : events_) {
         if (e.remind_min < 0) continue;
         // The occurrence in play: under way or coming, but not one that ended hours ago while the
         // device was off. An all-day event stays in play for its whole day.
-        const time_t occ = next_occurrence(e.start, e.repeat, e.all_day ? util::start_of_day(now) : now - 6 * 3600);
+        const time_t occ = next_occurrence(e.start, e.repeat, e.all_day ? util::start_of_day(now) : now - kLateSeconds);
         if (!occ || occ == e.alerted_for) continue;
-        if (now < alert_base(e, occ) - static_cast<time_t>(e.remind_min) * 60) continue;
+        const time_t alert = alert_base(e, occ) - static_cast<time_t>(e.remind_min) * 60;
+        if (now < alert) continue;
         e.alerted_for = occ;
         cal_dirty = true;
         std::string when;
@@ -585,7 +626,8 @@ std::vector<Due> Store::take_due_alerts(time_t now) {
         if (const int years = years_marked(e, occ)) title += " (" + std::to_string(years) + (years == 1 ? " year)" : " years)");
         Due d;
         d.text = title + when;
-        d.at = occ;
+        d.at = alert;
+        d.late = static_cast<long>(now - std::max(alert, e.created));   // an event entered late is not late itself
         out.push_back(d);
     }
     for (auto &r : reminders_) {
@@ -594,6 +636,7 @@ std::vector<Due> Store::take_due_alerts(time_t now) {
         d.id = r.id;
         d.text = r.text.empty() ? "Timer finished" : r.text;
         d.at = r.due;
+        d.late = static_cast<long>(now - r.due);
         d.alarm = r.alarm;
         d.carried = r.carried;
         out.push_back(d);

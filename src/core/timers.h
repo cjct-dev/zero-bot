@@ -15,7 +15,7 @@
 namespace timers {
 
 constexpr long kMaxSeconds = 24 * 3600;       // the longest timer
-constexpr long kMissedAfter = 120;             // a carried-over timer or reminder noticed this many seconds late does not ring
+constexpr long kMissedAfter = 120;             // a carried-over timer or alarm noticed this many seconds late does not ring
 constexpr unsigned long kRingMs = 60000;       // the longest the alarm rings and its banner shows
 constexpr long kSnoozeSeconds = 10 * 60;       // how long Snooze puts a reminder off
 constexpr int kClockWaitMs = 1000;             // the longest the tool waits for the main loop to follow a clock step
@@ -63,10 +63,12 @@ struct Fired {
     int id = 0;
     std::string label;
     time_t at = 0;            // when it ended, or was due
-    // It was carried over from an earlier run of the app and ended, or came due, kMissedAfter or more
-    // before it was noticed, so while the app was closed: shown in the chat, not rung, said or put on the banner.
+    // Missed while the app was closed, so shown in the chat only, not rung, said or put on the banner: a timer
+    // carried over from an earlier run that ended kMissedAfter or more before it was noticed; a reminder or an
+    // alert more than Store::kLateSeconds late.
     bool missed = false;
-    bool rings() const { return kind != Kind::Reminder; }
+    bool late = false;        // a reminder or an alert noticed kMissedAfter or more late: the chat says when it was due
+    bool rings = false;       // a timer, an alarm (but not one an earlier run left that is late: it chimes)
 };
 
 // The banner over every screen while timers have ended and reminders have come due, and the ring: a
@@ -90,7 +92,9 @@ public:
     // end waits until it has closed.
     std::vector<Fired> poll(time_t now, unsigned long now_ms, bool recording, bool quiet);
     // The same for the reminders and calendar alerts that have come due (Store::take_due_alerts):
-    // call once a second. An alarm rings; the others join the banner without a sound of their own.
+    // call once a second. Up to Store::kLateSeconds late they join the banner, an alarm ringing (unless an
+    // earlier run left it and it is late) and the others without a sound of their own; later than that they
+    // are missed.
     std::vector<Fired> poll_reminders(time_t now, unsigned long now_ms, bool recording, bool quiet);
     // Ends the banner and its ring kRingMs after the last that joined it. True when it did so now.
     bool tick(unsigned long now_ms);

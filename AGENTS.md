@@ -171,7 +171,8 @@ State on disk (all under the user's home, mode 0600 where they hold secrets):
 `~/.config/zero-bot/settings.json`, `~/.config/zero-bot/radio.json` (the user's own stations,
 written by hand; the app ships none and never writes it), and in `~/.local/share/zero-bot/`: `calendar.json`,
 `reminders.json` (running timers too, as records with `"kind": "timer"`; a repeating reminder has `repeat` and
-`first`, an alarm `"alarm": true`), `memory.json`,
+`first`, the clock time it was set for, so that it keeps that time when the zone changes; an alarm `"alarm":
+true`), `memory.json`,
 `ir_learned.json`, `music_index.json`, `smarthome.json`, `search_usage.json` (web search's counts and
 allowances: no query, no key), and `conversations/` (saved with SPACE
 twice; diagnostic, temporary, see section 7).
@@ -686,6 +687,10 @@ key, real audio), say so plainly rather than implying it was.
   call: JSON from another machine (a device, a web service, the AI service, a tool call's arguments)
   is read with `util::parse_untrusted_json`, which refuses unread anything nested deeper than
   `util::kMaxJsonDepth` (32), and the caller treats that as an answer it cannot read (ZB-093).
+- In the hour the clocks go back over, `mktime` asked to choose (`tm_isdst` -1) takes the reading its
+  previous call's season suggests, so the same clock time came out an hour apart from one call to the
+  next: a daily reminder or event at 01:30 came round twice that night (review of ZB-124).
+  `util::make_local` always takes the earlier of the two.
 - `mktime` makes 31 February into 3 March without a word, and the zone database holds folders
   named like countries ("Australia") that the C library reads as UTC: `parse_local` and
   `timezone_exists` refuse both. Check that a date, time or zone exists before using it.
