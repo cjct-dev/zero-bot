@@ -572,9 +572,11 @@ heating above 25 or below 10 °C, at a volume above 70, and when several blinds 
 makes at most 12 changes a minute. Once it has read a web page or looked at a photo, it asks
 before every change for as long as that is part of the conversation (start a new conversation,
 **del** twice, to end it), so a sign or a page cannot switch anything, and your "no" holds. The
-question is always put by Zero Bot itself, in English and word for word, after the assistant's reply,
-so you hear exactly what a yes will do; two such changes in one request are asked one after the other,
-and after a no the same question is not asked again until you ask for it once more. The answer can
+question is always put by Zero Bot itself, in English and word for word, after the assistant's reply
+(spoken when replies are), so a yes answers exactly the question you were given; if you cut a spoken answer
+short (**tab** or **esc**) before its end, its question counts as not asked. Two such changes in one request
+are asked one after the other; after a no, those waiting behind it are dropped (the assistant may offer them
+again), and the same question is not asked again until you ask for it once more. The answer can
 be in everyday words ("yes, the heater", "yes, turn everything off"). These rules are enforced by
 the app, not left to the model.
 

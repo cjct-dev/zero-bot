@@ -72,8 +72,9 @@ pictures made wrong on purpose.
 `unit/run_unit.sh` (g++, nothing else) builds and runs:
 
 - `smarthome_test.cpp`: store and migration, names and rooms, schema snapshots in `unit/snapshots/`, the safety
-  questions (put by the app, one at a time, not again after a no; a plain yes in its words, in Chinese, Japanese or
-  Korean too), rate limits, locking, pairing, the Tapo driver's refusals, colours, discovery from sample packets through
+  questions (put by the app, one at a time, the rest held back and dropped by a no, not again after a no, not put
+  once a spoken answer is cut short; a plain yes in its words, in Chinese, Japanese or Korean too, never one with a
+  question mark), rate limits, locking, pairing, the Tapo driver's refusals, colours, discovery from sample packets through
   `discovery::devices_from`; devices are a fake driver.
 - `firetv_test.cpp`, `homekit_test.cpp`, `kasa_test.cpp`, `wiz_test.cpp` and `shelly_test.cpp`: each driver's known
   and hostile answers; Fire TV's test certificates are in `mocks/firetv/`; WiZ's hostile answers come from a UDP peer
@@ -243,8 +244,9 @@ of rounds), retries and service errors
 with a web search or a photo, as the call starts (a slow search's too), on the answer's stream; never shown or sent to
 the model; none for a typed one, a quick tool, after the model's own words, with the microphone open or after ESC),
 think markers, spelt-out dates, history trimming, smart-home
-questions (the app's own, with no second model call or after the model's reply and not twice, one at a time, not again
-after a no), a byte-identical system prompt (also when web search's allowance runs out mid-conversation, against the
+questions (the app's own, with no second model call or after the model's reply and not twice, spoken in a spoken
+request, kept after two empty replies, one at a time, those held back dropped by a no with a note to the model, not
+again after a no), a byte-identical system prompt (also when web search's allowance runs out mid-conversation, against the
 stand-in web's `tavily_spent`: the tools unchanged too), a memory saved, replaced or forgotten after a photo or a web
 page (it waits for the user's plain yes to the app's question that reads it back, a replacement with the memory it
 replaces, two of them one at a time; other words after the yes are asked about again; a "no" holds) and one with

@@ -267,18 +267,27 @@ Things in that loop that exist for a reason; do not remove them without re-runni
   still waiting, after the model's reply (`finish_answer`; not again when the reply already holds it
   word for word), or, when every call of the round has its `say` or waits for a yes, with those
   confirmations and no second model call (`run_tools`). The CONFIRM tells the model the app asks, and
-  not to ask itself. One question at a time, so one yes never approves what the user did not hear
-  asked: the others waiting in the same request are held back and put one by one, each after the next
-  request's answer (or afresh when the model asks for one again); a request that ends without its
-  answer (ESC, talked over) drops them. The loop reports every user message (`consent::user_spoke`). The same
+  not to ask itself. A question counts as put once it can have been heard: when TAB or ESC cuts short
+  the spoken answer that carries it, it no longer does (`consent::answer_cut_short`, from
+  `Agent::interrupt_speech` and `Agent::cancel` while speech is active); shown on the screen of a typed
+  request, it does. Two empty replies do not lose it: the answer made in code puts it. One question at
+  a time, so one yes never approves what the user did not hear asked: the others waiting in the same
+  request are held back and put one by one, each after the next request's answer (or afresh when the
+  model asks for one again); a request that ends without its answer (ESC, talked over) drops them. The
+  loop reports every user message (`consent::user_spoke`). The same
   change (action, target and values) goes ahead only when the app put its question, the very next
   user message is a short, plain yes (every word an agreement, politeness or a word for the target,
-  `Question::words`: "yes, the heater"; a new request, "leave it off please" or "yes, and..." is not;
-  agreements in Chinese, Japanese and Korean count, their punctuation and typographic marks ending
-  words in `consent::words_of`, ZB-128), within three minutes, and it is asked for again in that turn.
-  After a no (a word of refusal, or the opposite action) the model is told the user said no, and the
-  question is not put again in that request however the model insists, until the user asks for it
-  once more. There is deliberately no parameter the model could set to skip this, and nothing the
+  `Question::words`: "yes, the heater"; a new request, "leave it off please" or "yes, and..." is not,
+  nor is any message with a question mark, "yes?" or "嗯？"; agreements in Chinese, Japanese and Korean
+  count, their punctuation and typographic marks ending words in `consent::words_of`, ZB-128), within
+  three minutes, and it is asked for again in that turn. A no is a word of refusal, the opposite
+  action, or a Chinese, Japanese or Korean word that begins with a negation or holds a refusing form
+  (不要开, 안 돼, いらない; `refuses_cjk`). After a no the questions held back behind it are dropped,
+  and the user's message carries a note naming them, so the model can acknowledge the no and offer
+  them again (`consent::said_no`: the model answers first, and a question it asks for afresh follows
+  its reply); the model is told the user said no when it asks again, and the same question is not put
+  again in that request however the model insists, until the user asks for it once more. There is
+  deliberately no parameter the model could set to skip this, and nothing the
   model words counts as asking. `web_search` and `look` call
   `consent::saw_untrusted_text()`: from then on every change needs a yes for as long as the model
   can still see that text (`consent::outside_reason`), which ends only when the conversation is

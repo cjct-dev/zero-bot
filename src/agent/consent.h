@@ -57,7 +57,15 @@ std::vector<std::string> words_of(const std::string &text);
 std::string read_back_text(const std::string &text);
 
 // ---- the conversation, as the request loop reports it
-void user_spoke(const std::string &text);         // a user message: an open question is answered by this or not at all
+// A user message: an open question is answered by this or not at all. When it says no to the question put, the
+// questions held back behind that one are dropped, unasked; the note for the model says which ("" when none was).
+std::string user_spoke(const std::string &text);
+// Whether the newest user message said no to the question the app put before it (the model then answers first, so
+// the no is acknowledged before any other question).
+bool said_no();
+// The answer to the newest message was cut short (TAB, ESC) while it was still being spoken: the question it carried
+// may not have been heard, so it no longer counts as put, and those held back behind it drop out.
+void answer_cut_short();
 // A tool has just handed the model text from outside (a web page, a photo). From now on every action that
 // asks outside_reason() needs the user's yes, for as long as the model can still see that text: until the
 // conversation is cleared, or has grown so long that the message it came with is dropped.

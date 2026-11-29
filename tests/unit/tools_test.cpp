@@ -424,6 +424,23 @@ void test_memory_yes(const std::string &tmp) {
     consent::user_spoke("thanks");
     CHECK(consent::put_question(sys::now_ms()).empty());
     CHECK_HAS(forget(2), "CONFIRM: nothing has been forgotten yet");
+    // A no to the first drops the second, held behind it, and the model is told which.
+    after_photo({"Vegetarian", "Partner is vegetarian"});
+    forget(1);
+    forget(2);
+    CHECK(consent::put_question(sys::now_ms()) == "Shall I forget this: Vegetarian?");
+    CHECK_HAS(consent::user_spoke("不要"),
+              "were not asked, and nothing was done about them: \"Shall I forget this: Partner is vegetarian?\"");
+    CHECK(consent::put_question(sys::now_ms()).empty());
+    CHECK(memories().size() == 2);
+    // A spoken answer cut short (TAB, ESC): its question no longer counts as put.
+    after_photo({});
+    save({{"text", "Loves ShopX"}});
+    CHECK(consent::put_question(sys::now_ms()) == "Shall I remember this: Loves ShopX?");
+    consent::answer_cut_short();
+    consent::user_spoke("yes");
+    CHECK_HAS(save({{"text", "Loves ShopX"}}), "CONFIRM: nothing has been saved yet");
+    CHECK(memories().empty());
     // Another request is not a yes, and the question is put again when the model asks for it again;
     // after a no it is not put again in that request, however the model insists, until the user asks once more.
     for (const char *said : {"yes but also set a timer", "sure, and what time is it"}) {
@@ -454,7 +471,7 @@ void test_memory_yes(const std::string &tmp) {
         ASKED("Shall I remember this: 喜欢茶?", said);
         check(save({{"text", "喜欢茶"}}) == "saved as memory 1", said, __LINE__);
     }
-    for (const char *said : {"好不好？", "不好", "是吗？还有呢", "はいはい、で天気は？"}) {
+    for (const char *said : {"好不好？", "不好", "是吗？还有呢", "はいはい、で天気は？", "嗯？", "응?", "그래?", "ええ？", "了解", "yes?"}) {
         after_photo({});
         save({{"text", "喜欢茶"}});
         ASKED("Shall I remember this: 喜欢茶?", said);
@@ -488,7 +505,7 @@ void test_memory_yes(const std::string &tmp) {
     consent::context_kept(1);
     CHECK(save({{"text", "Likes tea"}}) == "saved as memory 1");
     // A memory saved before hidden characters were taken out is the same memory (review, 5).
-    fresh_memories({"Allergic​ to shellfish"});
+    fresh_memories({"Allergic\u200b to shellfish"});
     CHECK(save({{"text", "allergic to shellfish"}}) == "already saved as memory 1");
 }
 

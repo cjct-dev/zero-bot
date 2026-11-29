@@ -1157,6 +1157,58 @@ void test_confirmation() {
     consent::user_spoke("yes");
     CHECK(starts(run(loud), "{"));
     CHECK(g_fake->applied() == 6);
+    // A question held back is answered within three minutes of when it is put, not of when it was asked for.
+    home::testing::reset_control();
+    g_clock += 11000;
+    run(on);
+    run(loud);
+    CHECK(put_question() == "Shall I turn on Bed heater?");
+    g_clock += 150 * 1000;
+    consent::user_spoke("yes");
+    CHECK(starts(run(on), "{"));
+    CHECK(put_question() == "Shall I set Living room TV to volume 90?");
+    g_clock += 60 * 1000;
+    consent::user_spoke("yes");
+    CHECK(starts(run(loud), "{"));
+    CHECK(g_fake->applied() == 8);
+    // A no to the first drops the questions held behind it, and the note for the model names them; one the model asks
+    // for again is asked afresh.
+    home::testing::reset_control();
+    g_clock += 11000;
+    run(on);
+    run(loud);
+    put_question();
+    CHECK_MSG(consent::user_spoke("no, neither") ==
+                  "this says no to \"Shall I turn on Bed heater?\", so the questions that waited behind it were not asked, and "
+                  "nothing was done about them: \"Shall I set Living room TV to volume 90?\". Offer them again only if the user "
+                  "may still want them; a call for one asks again", "the note");
+    CHECK(consent::said_no());
+    CHECK(put_question().empty());
+    CHECK(starts(run(loud), "CONFIRM: nothing has been changed yet"));
+    CHECK(put_question() == "Shall I set Living room TV to volume 90?");
+    consent::user_spoke("thanks");
+    CHECK(!consent::said_no());
+    // An answer cut short (TAB, ESC) while it was spoken: its question was perhaps not heard, so it is not put, and
+    // a yes then answers nothing; those held behind it drop out.
+    home::testing::reset_control();
+    run(on);
+    run(loud);
+    put_question();
+    consent::answer_cut_short();
+    consent::user_spoke("yes");
+    CHECK(starts(run(on), "CONFIRM: nothing has been changed yet"));
+    CHECK(put_question() == "Shall I turn on Bed heater?");
+    CHECK(put_question().empty());
+    // A no holds in its request even when the question is switched off meanwhile.
+    home::testing::reset_control();
+    run(on);
+    put_question();
+    consent::user_spoke("no");
+    CHECK(has(run(on), "the user said no"));
+    home::set_thing_ask_first(g_net.id(), "fake:plug", "main", false);
+    CHECK(has(run(on), "the user said no"));
+    home::set_thing_ask_first(g_net.id(), "fake:plug", "main", true);
+    CHECK(g_fake->applied() == 8);
     // Nor does it last: three minutes later it is asked again.
     home::testing::reset_control();
     g_clock += 11000;
@@ -1166,7 +1218,7 @@ void test_confirmation() {
     consent::user_spoke("yes");
     CHECK(has(run(on), "the user's answer was not a clear yes"));
     CHECK(put_question() == "Shall I turn on Bed heater?");
-    CHECK(g_fake->applied() == 6);
+    CHECK(g_fake->applied() == 8);
     // Switching off never needs a question.
     CHECK(starts(run({{"action", "off"}, {"target", "Bed heater"}}), "{"));
 
@@ -1175,7 +1227,8 @@ void test_confirmation() {
     for (const char *said : {"please set a timer for ten minutes", "what's the weather like, please", "all right, what time is it",
                              "turn right at the end of the road", "sure, and how far is the moon", "si puedes, pon la radio",
                              "da kommt der Bus", "thanks", "thank you", "right", "yes and turn on the kettle", "yes, the kettle",
-                             "好不好？", "是吗？"}) {
+                             "好不好？", "是吗？", "yes?", "ok?", "嗯？", "嗯?", "응?", "그래?", "ええ？", "うん？", "好？", "是？",
+                             "예?", "了解"}) {
         home::testing::reset_control();
         run(on);
         r = answer_and_repeat(on, said);
@@ -1186,19 +1239,20 @@ void test_confirmation() {
     }
     for (const char *said : {"leave it off please", "turn it off please", "later please", "ok maybe later", "no thanks",
                              "hmm, I'm not sure", "not now", "keep it off", "don't", "absolutely not", "nein danke", "不要", "不用了",
-                             "いいえ", "だめ", "아니요", "안돼요"}) {
+                             "いいえ", "だめ", "아니요", "안돼요", "不好", "不是", "不需要", "没必要", "안 돼", "아니야", "いらない",
+                             "やめる"}) {
         home::testing::reset_control();
         run(on);
         r = answer_and_repeat(on, said);
         CHECK_MSG(starts(r, "CONFIRM: nothing has been changed, because the user said no"), std::string(said) + " -> " + r);
         CHECK_MSG(put_question().empty(), said);
     }
-    CHECK(g_fake->applied() == 7);
-    size_t switched = 7;
+    CHECK(g_fake->applied() == 9);
+    size_t switched = 9;
     for (const char *said : {"yes", "Yes.", "yes please", "yeah, go ahead", "sure", "ok", "okay then", "please", "go for it",
                              "of course", "yes, turn it on", "yes, the bed heater", "yep do it", "sí, por favor", "oui",
                              "ja bitte", "that's fine", "that’s fine", "uh huh", "“yes”", "好的。", "是的", "可以", "はい、お願いします",
-                             "うん", "네", "네, 부탁해요"}) {
+                             "うん", "네", "네, 부탁해요", "没问题"}) {
         home::testing::reset_control();
         run(on);
         r = answer_and_repeat(on, said);

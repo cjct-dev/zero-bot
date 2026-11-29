@@ -1563,6 +1563,20 @@ def home_question_after_reply():
         check(n + ": %r: the answer holds the question once" % reply, len(r.turns) == 2 and r.turns[0]["answer"] == answer and
               r.turns[0]["answer"].count(HEATER_ASKED) == 1, r)
         check(n + ": %r: the yes switches it" % reply, len(r.turns) == 2 and any('"now":"on"' in x for x in r.turns[1]["results"]), r)
+    # Two empty replies do not lose it: the answer made in code is the question.
+    script = {"rules": [{"when": {"result": "42"}, "reply": {"text": ""}}, {"when": {"last": "system"}, "reply": {"text": ""}},
+                        {"when": {"said": "yes", "last": "user"}, "reply": calls(on)},
+                        {"when": {"said": "fan heater", "last": "user"}, "reply": calls(on, sum_)}], "default": {"text": "OK."}}
+    r = run(script, said=["turn on the fan heater and what is six times seven", "yes"], home=HOME)
+    check(n + ": after two empty replies the question is the answer, and the yes switches it", len(r.turns) == 2 and
+          r.turns[0]["answer"] == HEATER_ASKED and any('"now":"on"' in x for x in r.turns[1]["results"]), r)
+    # In a spoken request the question is spoken, after the model's own words.
+    script = {"rules": [{"when": {"result": "42"}, "reply": {"text": "Six times seven is 42."}},
+                        {"when": {"said": "fan heater", "last": "user"}, "reply": calls(on, sum_)}],
+              "default": {"text": "OK."}, "heard": "turn on the fan heater and what is six times seven"}
+    r = run(script, ask_wav=True, speech=True, home=HOME)
+    check(n + ": in a spoken request the question is spoken after the reply",
+          spoken_lines(r) == ["Six times seven is 42.", HEATER_ASKED], (spoken_lines(r), r))
     # A question from an earlier round of the request is put when a later round ends the request with its say.
     script = {"rules": [{"when": {"result": "42"}, "reply": calls(TIMER_12)},
                         {"when": {"said": "fan heater", "last": "user"}, "reply": calls(on, sum_)}]}
@@ -1595,6 +1609,21 @@ def home_two_questions():
           and t[1]["results"][1].startswith("CONFIRM: nothing has been changed yet") and
           t[1]["answer"] == "The fan heater is on. Shall I turn on Towel rail?", t[1])
     check(n + ": its own yes switches the second", t[2]["results"][1] == '{"now":"on","target":"Towel rail"}', t[2])
+    # A no to the first drops the second, held behind it: the user's message says so to the model, which answers
+    # first; one it asks for again comes back with its own question, after its reply.
+    for again, answer in [([on, rail], "All right. Shall I turn on Towel rail?"), ([], "All right.")]:
+        reply = calls(*again) if again else {"text": "All right."}
+        script = {"rules": [{"when": {"said": "neither", "last": "user"}, "reply": reply},
+                            {"when": {"said": "towel rail", "last": "user"}, "reply": calls(on, rail)}],
+                  "default": {"text": "All right."}}
+        r = run(script, said=["turn on the fan heater and the towel rail", "no, neither of them"], home=HOME_TWO)
+        t = r.turns
+        told = text_of(r.messages(2)[-1]) if len(r.requests) > 1 else ""
+        check(n + ": after a no (%d calls again), the model is told what was dropped and answers first" % len(again),
+              len(t) == 2 and
+              '(Automatic note, not from the user: this says no to "Shall I turn on Fan heater?"' in told and
+              '"Shall I turn on Towel rail?"' in told and t[1]["answer"] == answer and
+              not any('"now":"on"' in x for x in r.results()), (told, r))
     # The model asks for the first alone after its yes: the second, held back, is put after that answer all the same.
     script = {"rules": [{"when": {"said": "yes", "results": 0}, "reply": [calls(on), calls(rail)]},
                         {"when": {"said": "towel rail"}, "reply": calls(on, rail)}]}

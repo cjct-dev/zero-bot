@@ -37,6 +37,7 @@ std::string g_last_said;         // the newest user message
 // being worked on began in the old one: the clear came while one of its tools ran.
 unsigned long g_conversation = 0;     // conversations cleared so far
 unsigned long g_spoken_in = 0;        // g_conversation at the newest user message
+bool g_said_no = false;               // the newest user message said no to the question the app put before it
 // Text from outside (a web page, what a photo shows) the model has read. It stays in what the model sees
 // until the conversation is cleared or grows past it, and could be steering the model for all that time,
 // so every action that asks needs the user's yes until then: not only in the turn it was read in, and not
@@ -51,26 +52,56 @@ std::vector<Pending> &pending(Pool pool) { return g_pending[static_cast<size_t>(
 // Whether text from outside is still in what the model sees. The caller holds g_mtx.
 bool steered_by_outside() { return g_untrusted && g_untrusted_turn >= g_context_from; }
 
-// Whether an answer says no: a word of refusal ("no", "leave it", "nicht", "不要"), or the opposite of what was
-// asked ("off" to a question about switching on).
+// Words that agree, alone or together with politeness (sounds_like_yes).
+const std::set<std::string> kYes = {
+    "yes", "yeah", "yea", "yep", "yup", "aye", "sure", "ok", "okay", "okey", "alright", "fine", "affirmative", "absolutely",
+    "definitely", "certainly", "correct", "confirm", "confirmed", "mhm", "si", "sí", "oui", "ja", "jawohl", "genau", "klar",
+    "sim", "tak", "da", "vale", "claro", "certo", "dale",
+    "是", "是的", "好", "好的", "好啊", "对", "对的", "對", "對的", "行", "可以", "嗯", "当然", "當然", "没问题", "沒問題",
+    "はい", "ええ", "うん", "お願い", "お願いします", "どうぞ", "もちろん", "네", "예", "응", "그래", "그래요", "좋아",
+    "좋아요", "물론", "물론이죠", "부탁해", "부탁해요", "부탁합니다", "해줘", "해주세요"};
+
+// Whether a Chinese, Japanese or Korean word refuses. These languages write no spaces between words, so a refusal is
+// a word that begins with a negation (不要开, 没必要, 안 돼's 안, 아니야, 싫다) or holds a refusing form (いらない,
+// やめる, だめです); a word of agreement (没问题, "no problem") never is. Taking too much for a no only ever blocks.
+bool refuses_cjk(const std::string &w) {
+    if (kYes.count(w)) return false;
+    for (const char *start : {"不", "别", "別", "没", "沒", "아니", "안", "싫"})
+        if (w.compare(0, strlen(start), start) == 0) return true;
+    for (const char *part : {"いや", "いら", "だめ", "ダメ", "やめ", "いいえ", "結構"})
+        if (w.find(part) != std::string::npos) return true;
+    return false;
+}
+
+// Whether an answer says no: a word of refusal ("no", "leave it", "nicht", "不要", "いいえ"), or the opposite of what
+// was asked ("off" to a question about switching on).
 bool says_no(const std::vector<std::string> &words, const std::string &action) {
     static const std::set<std::string> kRefusal = {
         "no", "nope", "nah", "not", "don", "dont", "never", "cancel", "stop", "wait", "later", "leave", "keep", "hold", "maybe",
         "nein", "nicht", "non", "pas", "não", "nao", "nee", "niet", "nie", "ne", "nem", "nunca", "jamais", "nada",
-        "不", "不要", "不用", "不用了", "不行", "不了", "别", "別", "算了", "等等", "等一下", "いいえ", "いや", "いえ", "だめ", "ダメ",
-        "やめて", "待って", "結構です", "아니", "아니요", "아니오", "아뇨", "안돼", "안돼요", "싫어", "싫어요", "잠깐", "하지마"};
+        "算了", "等等", "等一下", "いえ", "待って", "아뇨", "잠깐", "하지마"};
     const char *opposite = action == "off" ? "on" : "off";
-    return std::any_of(words.begin(), words.end(), [&](const std::string &w) { return kRefusal.count(w) || w == opposite; });
+    return std::any_of(words.begin(), words.end(),
+                       [&](const std::string &w) { return kRefusal.count(w) || w == opposite || refuses_cjk(w); });
+}
+
+// Whether a message asks something: a question is no yes, in any language ("yes?", "嗯？", "응?" are "what?").
+bool asks(const std::string &text) {
+    for (const char *mark : {"?", "\uFF1F", "\u061F", "\u00BF"})
+        if (text.find(mark) != std::string::npos) return true;
+    return false;
 }
 
 // A short answer that agrees and says nothing else: "yes", "yes please", "sure, go ahead", "yes, the bed
 // heater", "好的", "はい、お願いします". Every word has to belong to an agreement, to the politeness around one, or
 // to what the question was about (`names`: the thing's name, the word for its kind, a group's words, the words of
 // a memory); a message that also says anything else is a new request ("please set a timer", "ok, what time is
-// it"), and one that says no ("leave it off please", "yes, no wait", "off" to a question about switching on) is
-// not a yes. An answer that is not recognised only means the action is not done.
-bool sounds_like_yes(const std::vector<std::string> &words, const std::set<std::string> &names, const std::string &action) {
-    if (words.empty() || words.size() > 10 || says_no(words, action)) return false;
+// it"), one that asks something ("yes?") is no answer, and one that says no ("leave it off please", "yes, no
+// wait", "off" to a question about switching on) is not a yes. An answer that is not recognised only means the
+// action is not done.
+bool sounds_like_yes(const std::string &text, const std::set<std::string> &names, const std::string &action) {
+    const std::vector<std::string> words = words_of(text);
+    if (words.empty() || words.size() > 10 || asks(text) || says_no(words, action)) return false;
     const bool switching_off = action == "off";
     // Words that agree, alone or together; "please" answers a question as a yes only when it is
     // all that was said.
@@ -80,13 +111,6 @@ bool sounds_like_yes(const std::vector<std::string> &words, const std::set<std::
                                             "vas y", "por supuesto", "mach das", "mach es", "na klar", "va bene", "pode ser",
                                             "isso mesmo"};
     static const char *const kPlease[] = {"por favor", "s il vous plaît", "s il vous plait", "s il te plaît", "s il te plait"};
-    static const std::set<std::string> kYes = {
-        "yes", "yeah", "yea", "yep", "yup", "aye", "sure", "ok", "okay", "okey", "alright", "fine", "affirmative", "absolutely",
-        "definitely", "certainly", "correct", "confirm", "confirmed", "mhm", "si", "sí", "oui", "ja", "jawohl", "genau", "klar",
-        "sim", "tak", "da", "vale", "claro", "certo", "dale",
-        "是", "是的", "好", "好的", "好啊", "对", "对的", "對", "對的", "行", "可以", "嗯", "当然", "當然", "没问题", "沒問題",
-        "はい", "ええ", "うん", "お願い", "お願いします", "どうぞ", "もちろん", "了解", "네", "예", "응", "그래", "그래요", "좋아",
-        "좋아요", "물론", "물론이죠", "부탁해", "부탁해요", "부탁합니다", "해줘", "해주세요"};
     // Allowed around an agreement, never one by themselves ("right" also gives directions).
     static const std::set<std::string> kAround = {"thanks", "thank", "you", "then", "just", "oh", "um", "uh", "er", "erm", "ah",
                                                   "well", "now", "right", "mate", "bitte", "danke", "merci", "gracias", "obrigado",
@@ -155,12 +179,11 @@ std::string ask_first(const Question &asked, unsigned long now_ms) {
         // whatever they say.
         if (q.reason.empty() && (it->turn < g_turn || it->refused)) q.reason = it->q.reason;
         if (it->asked && g_turn == it->turn + 1) {   // this message answers the question put
-            const std::vector<std::string> said = words_of(g_last_said);
-            if (sounds_like_yes(said, it->q.words, it->q.action) && now_ms - it->at_ms <= kAnswerWithinMs) {
+            if (sounds_like_yes(g_last_said, it->q.words, it->q.action) && now_ms - it->at_ms <= kAnswerWithinMs) {
                 open.erase(it);
                 return "";
             }
-            answer = says_no(said, it->q.action) ? Answer::No : Answer::Unclear;
+            answer = says_no(words_of(g_last_said), it->q.action) ? Answer::No : Answer::Unclear;
         } else if (it->refused && it->turn == g_turn) {
             answer = Answer::No;   // said no to in this request already
         }
@@ -229,7 +252,7 @@ std::string read_back_text(const std::string &text) {
 }
 
 // ---------------------------------------------------------------- the conversation
-void user_spoke(const std::string &text) {
+std::string user_spoke(const std::string &text) {
     std::lock_guard<std::mutex> lk(g_mtx);
     ++g_turn;
     g_last_said = text;
@@ -237,6 +260,35 @@ void user_spoke(const std::string &text) {
     // A question is answered by the next message or not at all.
     for (auto &open : g_pending)
         open.erase(std::remove_if(open.begin(), open.end(), [](const Pending &p) { return p.turn + 1 < g_turn; }), open.end());
+    // A no to the question put drops the questions held back behind it: they came with it, unasked.
+    std::string put;
+    for (const auto &open : g_pending)
+        for (const auto &p : open)
+            if (p.asked && p.turn + 1 == g_turn && says_no(words_of(text), p.q.action)) put = p.q.question;
+    g_said_no = !put.empty();
+    std::string dropped;
+    for (auto &open : g_pending)
+        open.erase(std::remove_if(open.begin(), open.end(), [&](const Pending &p) {
+                       const bool drop = g_said_no && p.held;
+                       if (drop) dropped += (dropped.empty() ? "\"" : ", \"") + p.q.question + "\"";
+                       return drop;
+                   }),
+                   open.end());
+    if (dropped.empty()) return "";
+    return "this says no to \"" + put + "\", so the questions that waited behind it were not asked, and nothing was done about "
+           "them: " + dropped + ". Offer them again only if the user may still want them; a call for one asks again";
+}
+
+bool said_no() {
+    std::lock_guard<std::mutex> lk(g_mtx);
+    return g_said_no;
+}
+
+void answer_cut_short() {
+    std::lock_guard<std::mutex> lk(g_mtx);
+    for (auto &open : g_pending)
+        for (auto &p : open)
+            if (p.turn == g_turn) p.asked = p.held = false;
 }
 
 void saw_untrusted_text() {
@@ -249,6 +301,7 @@ void conversation_reset() {
     std::lock_guard<std::mutex> lk(g_mtx);
     ++g_conversation;
     g_untrusted = false;
+    g_said_no = false;
     for (auto &open : g_pending) open.clear();   // a yes in the new conversation answers nothing asked in the old one
 }
 
@@ -264,6 +317,7 @@ void reset() {
     g_turn = 0;
     g_last_said.clear();
     g_conversation = g_spoken_in = 0;
+    g_said_no = false;
     g_untrusted = false;
     g_untrusted_turn = 0;
     g_context_from = 0;
