@@ -277,6 +277,38 @@ std::string show(const json &a) {
     return reply(out);
 }
 
+// The items `said` means on the lists searched (list `name`, or every list for ""), the closest the words come on any
+// of them (meant()), each with its list.
+std::vector<std::pair<const UserList *, const ListItem *>> closest(const std::string &said, const std::vector<UserList> &lists,
+                                                                   const std::string &name) {
+    int best = 0;
+    std::vector<std::pair<const UserList *, const ListItem *>> found;
+    for (const UserList &l : lists) {
+        if (!name.empty() && l.name != name) continue;
+        int tier = 0;
+        const std::vector<size_t> hits = meant(said, l.items, tier);
+        if (hits.empty() || tier < best) continue;
+        if (tier > best) found.clear();
+        best = tier;
+        for (size_t i : hits) found.push_back({&l, &l.items[i]});
+    }
+    return found;
+}
+
+// The failure when nothing said is on the lists searched: where it was looked for, and what that list holds.
+std::string not_there(const std::vector<std::string> &missing, const std::vector<UserList> &lists, const std::string &name) {
+    std::string where = name.empty() ? "on any list; " + what_there_is(lists) : "on the " + name + " list";
+    if (const UserList *list = find(lists, name)) {
+        size_t left = 0;
+        std::vector<std::string> holds;
+        for (const auto &t : read_out(list->items, kHintBytes, left)) holds.push_back(t.get<std::string>());
+        where += ", which holds " + quoted(holds) + (left ? " and " + plural(left, "item") + " more" : "");
+    } else if (!name.empty()) {
+        where += ", which is empty";
+    }
+    return fail(quoted(missing) + (missing.size() == 1 ? " is not " : " are not ") + where);
+}
+
 std::string remove(const json &a, Context &ctx) {
     std::vector<std::string> said;
     if (const std::string err = items_arg(a, said); !err.empty()) return fail(err);
@@ -294,17 +326,7 @@ std::string remove(const json &a, Context &ctx) {
     json removed = json::array(), unclear = json::array();
     std::vector<std::string> missing;
     for (const std::string &s : said) {
-        int best = 0;
-        std::vector<std::pair<const UserList *, const ListItem *>> found;   // the closest the words come, on any list
-        for (const UserList &l : lists) {
-            if (!name.empty() && l.name != name) continue;
-            int tier = 0;
-            const std::vector<size_t> hits = meant(s, l.items, tier);
-            if (hits.empty() || tier < best) continue;
-            if (tier > best) found.clear();
-            best = tier;
-            for (size_t i : hits) found.push_back({&l, &l.items[i]});
-        }
+        const auto found = closest(s, lists, name);
         if (found.empty()) {
             missing.push_back(s);
         } else if (found.size() == 1) {
@@ -323,19 +345,7 @@ std::string remove(const json &a, Context &ctx) {
     }
     if (removed.empty() && !unclear.empty())
         return fail("more than one item could be meant: " + reply(unclear) + ". Ask the user which, then call again with its words");
-    if (removed.empty()) {
-        const UserList *list = find(lists, name);
-        std::string where = name.empty() ? "on any list; " + what_there_is(lists) : "on the " + name + " list";
-        if (list) {
-            size_t left = 0;
-            std::vector<std::string> holds;
-            for (const auto &t : read_out(list->items, kHintBytes, left)) holds.push_back(t.get<std::string>());
-            where += ", which holds " + quoted(holds) + (left ? " and " + plural(left, "item") + " more" : "");
-        } else if (!name.empty()) {
-            where += ", which is empty";
-        }
-        return fail(quoted(missing) + (missing.size() == 1 ? " is not " : " are not ") + where);
-    }
+    if (removed.empty()) return not_there(missing, lists, name);
     json out = {{"removed", removed}};
     if (!missing.empty()) out["not_found"] = missing;
     if (!unclear.empty()) out["unclear"] = unclear;
