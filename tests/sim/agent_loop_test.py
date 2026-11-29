@@ -1563,6 +1563,12 @@ def home_question_after_reply():
         check(n + ": %r: the answer holds the question once" % reply, len(r.turns) == 2 and r.turns[0]["answer"] == answer and
               r.turns[0]["answer"].count(HEATER_ASKED) == 1, r)
         check(n + ": %r: the yes switches it" % reply, len(r.turns) == 2 and any('"now":"on"' in x for x in r.turns[1]["results"]), r)
+    # A question from an earlier round of the request is put when a later round ends the request with its say.
+    script = {"rules": [{"when": {"result": "42"}, "reply": calls(TIMER_12)},
+                        {"when": {"said": "fan heater", "last": "user"}, "reply": calls(on, sum_)}]}
+    r = run(script, ask="turn on the fan heater, work out six times seven, then set a timer for 12 minutes", home=HOME)
+    check(n + ": a question from an earlier round follows a later round's say", r.answer == "Your timer is set for 12 minutes. " + HEATER_ASKED
+          and len(r.requests) == 2, r)
 
 
 HOME_TWO = _home({"id": "1", "name": "Fan heater", "type": "plug", "caps": 1, "room": "", "state": {"on": False}, "ask_first": True,

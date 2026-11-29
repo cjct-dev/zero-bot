@@ -417,6 +417,7 @@ private:
     std::optional<Then> judge_draft(Round &r, const Budget &budget);
     void release_held(Round &r);
     Then run_tools(Round &r);
+    Then answer_confirmed(const std::string &confirm, bool asks);
     void not_made(const llm::ToolCall &c);
     Then finish_answer(Round &r);
 
@@ -709,8 +710,8 @@ void Agent::Turn::release_held(Round &r) {
 // The round's tool calls, run in order and their results put in the conversation. A call that failed
 // in this request is not made again unchanged, none is made while the user is talking, and once they
 // have said more the rest are not made (not_made). When every call worked and came with its own
-// confirmation ("say"), or waits for the user's yes, the confirmations and the question the app puts
-// (consent::put_question) are spoken without another model call; otherwise the model is called again.
+// confirmation ("say"), or waits for the user's yes, the answer is made here (answer_confirmed);
+// otherwise the model is called again.
 Agent::Turn::Then Agent::Turn::run_tools(Round &r) {
     json calls = json::array();
     for (auto &c : r.res.tool_calls)
@@ -761,17 +762,18 @@ Agent::Turn::Then Agent::Turn::run_tools(Round &r) {
         if (a_.ev_.tool_done) a_.ev_.tool_done(c.id, c.name, c.args, result);
 #endif
         if (result.size() > kMaxToolResult) result = util::truncate_utf8(result, kMaxToolResult, " …[truncated]");
+        const bool waits = result::awaits_yes(result);
         if (tools::failed(result)) {
             ++req_.failures;
             // Refused only for what its "say" claimed, nothing done: it may come again
             // with another say, or after the step it lacked.
             if (!req_.tool_ctx.say_refused) req_.failed_calls.emplace(key, error_words(result));
-        } else if (!result::awaits_yes(result)) {
+        } else if (!waits) {
             req_.any_ok = true;
         }
         const std::string say = a_.cancel_ ? "" : tools::confirmation(c.name, c.args, result);
-        asks = asks || result::awaits_yes(result);
-        if (say.empty() && !result::awaits_yes(result)) all_confirmed = false;
+        asks = asks || waits;
+        if (say.empty()) all_confirmed = all_confirmed && waits;
         else if (confirm.find(say) == std::string::npos) confirm += (confirm.empty() ? "" : " ") + say;
         if (!say.empty() && req_.done_said.find(say) == std::string::npos) req_.done_said += say + " ";
         a_.keep({{"role", "tool"}, {"tool_call_id", c.id}, {"content", result}}, conversation_);
@@ -780,11 +782,15 @@ Agent::Turn::Then Agent::Turn::run_tools(Round &r) {
     wait_while_listening();
     // Anything said meanwhile steers the next step, so the model has to look again.
     if (steer_in() > 0 || a_.cancel_ || !all_confirmed) return Then::Next;
+    return answer_confirmed(confirm, asks);
+}
 
-    // Every call succeeded and came with its own confirmation, or waits for a yes whose question the app
-    // puts: say that now rather than spending another model call on it. When there is no question to put
-    // (the user said no to it), the model says what was left undone.
-    const std::string question = asks ? consent::put_question() : "";
+// Every call of the round worked and came with its own confirmation (`confirm`, their says), or waits for the
+// user's yes (`asks`): those confirmations are the answer, then the question the app puts (consent::put_question,
+// a call of an earlier round of the request included), rather than another model call. A call that waits with no
+// question to put (the user said no to it) leaves the model to say what was left undone.
+Agent::Turn::Then Agent::Turn::answer_confirmed(const std::string &confirm, bool asks) {
+    const std::string question = consent::put_question();
     if (asks && question.empty()) return Then::Next;
     deliver(confirm.empty() || question.empty() ? confirm + question : confirm + " " + question);
     return next_request();
