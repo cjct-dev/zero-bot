@@ -73,7 +73,8 @@ std::string weekday_slip(const json &a, Context &ctx, time_t when, const char *f
 // 9 o'clock reminder" and "It is now cancelled" pass.
 std::string claims_new(const json &a, Context &ctx, const std::string &done, const std::string &fix) {
     if (!controls::on(controls::CancelClaims)) return "";
-    static const char *const makers[] = {"reminder:set", "calendar_add", "calendar_update", "timer:start", "timer:add_time", "memory_save"};
+    static const char *const makers[] = {"reminder:set", "calendar_add", "calendar_update", "timer:start", "timer:add_time",
+                                         "memory_save", "list:add"};
     for (const std::string &w : ctx.worked)
         if (std::find(std::begin(makers), std::end(makers), w) != std::end(makers)) return "";
     static const std::regex claim(

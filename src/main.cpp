@@ -446,13 +446,13 @@ json home_things(json &file) {
     return things;
 }
 
-// What the calendar, reminders (timers among them) and memory files hold, and the saved state of every
+// What the calendar, reminders (timers among them), memory and lists files hold, and the saved state of every
 // smart-home thing. A file that does not exist is null and named in "absent"; one that cannot be read, or
 // holds something of the wrong shape, is null and named in "unreadable": the scorer tells both from an
 // empty list.
 void record_state() {
     json st = {{"now", static_cast<long long>(time(nullptr))}}, unreadable = json::array(), absent = json::array();
-    for (const char *name : {"reminders", "calendar", "memory", "smarthome"}) {
+    for (const char *name : {"reminders", "calendar", "memory", "lists", "smarthome"}) {
         const std::string path = util::data_dir() + "/" + name + ".json";
         const std::string key = std::string(name) == "smarthome" ? "home" : name;
         std::string text;

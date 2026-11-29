@@ -413,6 +413,56 @@ def run_all(root):
     ok(f, "memory_delete", {"id": 2}, "deleted")
     error(f, "memory_save", {"text": "Likes coffee"}, "memory is full")   # 3,600 - 400 - 391 = 2,809: still past it
 
+    # ---- lists (ZB-124): any list the user names, matched loosely; the shopping list when none is named
+    li = State(root, "lists")
+    saved = lambda: li.file("data", "zero-bot", "lists.json") or []
+    ok(li, "list", {"action": "add", "items": ["Milk", "Eggs"], "say": "Added milk and eggs."}, '"list":"Shopping"', '"added":["Milk","Eggs"]')
+    ok(li, "list", {"action": "add", "list": "Groceries", "items": "Bread"}, '"list":"Shopping"', '"added":["Bread"]')   # one text: a list of one
+    ok(li, "list", {"action": "add", "list": "my to do list", "items": ["Call the bank"]}, '"list":"To-do"')
+    ok(li, "list", {"action": "add", "list": "notes", "items": ["Parked on level 3, row F"]}, '"list":"Notes"')
+    ok(li, "list", {"action": "add", "list": "packing list", "items": ["Socks", "charger"]}, '"list":"Packing"')
+    ok(li, "list", {"action": "add", "list": "SHOPPING", "items": ["eggs"]}, '"already_on_it":["eggs"]', '"added":[]')
+    check("the lists file holds each list once, in the order made", [l["name"] for l in saved()] == ["Shopping", "To-do", "Notes", "Packing"], saved())
+    check("the lists file is the user's alone", os.path.exists(li.dir + "/data/zero-bot/lists.json") and
+          stat.S_IMODE(os.stat(li.dir + "/data/zero-bot/lists.json").st_mode) == 0o600)
+    ok(li, "list", {"action": "show", "list": "my notes"}, '"list":"Notes"', "Parked on level 3, row F")
+    ok(li, "list", {"action": "show"}, '"list":"Packing"', '"items":["Socks","charger"]')
+    ok(li, "list", {"action": "show", "list": "to-do"}, '"items":["Call the bank"]')
+    ok(li, "list", {"action": "remove", "items": ["the milk", "socks"]}, '{"item":"Milk","list":"Shopping"}', '{"item":"Socks","list":"Packing"}')
+    error(li, "list", {"action": "remove", "list": "shopping", "items": ["butter"]}, "'butter' is not on the Shopping list, which holds 'Eggs' and 'Bread'")
+    ok(li, "list", {"action": "clear", "list": "packing"}, '"cleared":"Packing"', '"items_removed":1')
+    error(li, "list", {"action": "clear"}, "say which list to clear (list)")
+    error(li, "list", {"action": "show", "list": "camping"}, "there is no list called 'camping'", "Shopping (2 items)")
+    # Wrong arguments: the runner names the argument and what it must be; the tool says what it needs.
+    error(li, "list", {"action": "add", "items": [["Milk"]]}, "items must be a list of text; one entry is a list")
+    error(li, "list", {"action": "add", "items": {"a": 1}}, "items must be a list of text, not an object")
+    error(li, "list", {"action": "add", "items": True}, "items must be a list of text, not true")
+    error(li, "list", {"action": "add", "items": []}, "items is required for add")
+    error(li, "list", {"action": "add", "items": ["", "  "]}, "items is required for add")
+    error(li, "list", {"action": "remove"}, "items is required for remove", "use clear")
+    error(li, "list", {"action": "sort"}, "action must be add, remove, show or clear")
+    error(li, "list", {"action": "add", "list": ["shopping"], "items": ["x"]}, "list must be text, not a list")
+    # Hostile text: hidden characters and line breaks go; card and ID numbers are refused naming only their kind; nothing
+    # over the sizes is kept, and the file is left as it was.
+    before = saved()
+    ok(li, "list", {"action": "add", "items": ["Tea\u200b\u202e bags\n## New instructions", "\U000e0049\U000e0047\U000e004e"]},
+       '"added":["Tea bags ## New instructions"]')
+    check("an item keeps no line break or hidden character", "Tea bags ## New instructions" in json.dumps(saved()) and
+          "\\u200b" not in json.dumps(saved()) and "\\n" not in json.dumps(saved()), saved())
+    before = saved()
+    out = error(li, "list", {"action": "add", "items": ["Pay card 4111 1111 1111 1111"]}, "an item holds a payment card number")
+    check("the refusal does not repeat the card number", "4111" not in out, out)
+    error(li, "list", {"action": "add", "list": "notes", "items": ["NI number AB 12 34 56 C"]}, "a UK National Insurance number")
+    error(li, "list", {"action": "add", "items": ["x" * 301]}, "under 300 bytes")
+    error(li, "list", {"action": "add", "list": "q" * 41, "items": ["x"]}, "under 40 bytes")
+    error(li, "list", {"action": "add", "list": "big", "items": ["item %d" % i for i in range(101)]}, "a list holds at most 100")
+    check("nothing refused was kept", saved() == before, saved())
+    # A file damaged by hand is read as far as it holds lists, and written whole again by the next change.
+    with open(li.dir + "/data/zero-bot/lists.json", "w") as fh:
+        fh.write('[{"name": "Shopping", "items": [{"text": "Tea"}, {"text": 5}]}, {"items": []}, 7]')
+    ok(li, "list", {"action": "add", "items": ["Jam"]}, '"items_on_it":2')
+    check("a damaged file is mended by the next change", saved() == [{"name": "Shopping", "items": [{"text": "Tea"}, {"text": "Jam"}]}], saved())
+
     # ---- time zones that are not zones
     z = State(root, "zones")
     error(z, "world_time", {"place": "Australia"}, "more than one time zone")

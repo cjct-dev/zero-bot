@@ -4,7 +4,9 @@
 // clocks change. Also the small shared helpers (ZB-035): the
 // failure shape, the battery, the Wi-Fi list, the default route, the monotonic count and the start of
 // a day, on known inputs; numeric dates spelt out for the model and dates typed in the calendar editor,
-// in both date orders; when a calendar event comes round again; and the breathing exercise's timing.
+// in both date orders; when a calendar event comes round again; and the breathing exercise's timing. And the
+// lists' store: items added, taken off and cleared, the file it keeps (0600, read back, a hand-edited one) and its
+// writes outside the store's lock.
 //
 // Built and run by tests/unit/run_unit.sh with a state folder; everything it writes goes there (main()
 // points HOME and the XDG folders at it).
@@ -15,6 +17,7 @@
 #include <cstdlib>
 #include <ctime>
 #include <dirent.h>
+#include <sys/stat.h>
 #include <fstream>
 #include <functional>
 #include <string>
@@ -365,6 +368,64 @@ void test_store_writes_unlocked() {
     CHECK_EQ(static_cast<long long>(util::load_json(file, json::array()).size()), 5);
     store.clear_memories();
     CHECK_EQ(static_cast<long long>(util::load_json(file, json::array()).size()), 0);
+}
+
+// ---------------------------------------------------------------- the lists' store
+// Lists are kept while they have items, each item as it was added (the tool matches what the user said to them), in
+// lists.json, readable by the user alone; an item added while text from outside was in view keeps its mark.
+void test_lists() {
+    g_test = "the lists' store";
+    Store &store = Store::get();
+    const std::string file = util::data_dir() + "/lists.json";
+    store.load();
+    for (const UserList &l : store.lists()) store.clear_list(l.name);
+    store.add_to_list("Shopping", {{"Milk", false}, {"Eggs", false}});
+    store.add_to_list("Notes", {{"Parked on level 3", false}, {"Gate code from a page", true}});
+    store.add_to_list("Shopping", {{"Bread", false}});
+    store.add_to_list("Packing", {});   // nothing to add makes no list
+    std::vector<UserList> lists = store.lists();
+    CHECK(lists.size() == 2 && lists[0].name == "Shopping" && lists[1].name == "Notes");
+    CHECK(lists.size() == 2 && lists[0].items.size() == 3 && lists[0].items[2].text == "Bread" && lists[1].items[1].outside);
+    struct stat st{};
+    CHECK(stat(file.c_str(), &st) == 0 && (st.st_mode & 0777) == 0600);
+    // Taken off by the very text kept; a text not there takes nothing; a list left empty goes.
+    CHECK_EQ(store.remove_from_list("Shopping", {"milk", "Eggs", "Butter"}), 1);
+    CHECK_EQ(store.remove_from_list("Nowhere", {"Milk"}), 0);
+    CHECK_EQ(store.remove_from_list("Notes", {"Parked on level 3", "Gate code from a page"}), 2);
+    lists = store.lists();
+    CHECK(lists.size() == 1 && lists[0].name == "Shopping" && lists[0].items.size() == 2);
+    // Read back as written, the mark too.
+    store.add_to_list("To-do", {{"Call the bank", true}});
+    store.load();
+    lists = store.lists();
+    CHECK(lists.size() == 2 && lists[1].name == "To-do" && lists[1].items.size() == 1 && lists[1].items[0].outside &&
+          !lists[0].items[0].outside);
+    CHECK_EQ(store.clear_list("To-do"), 1);
+    CHECK_EQ(store.clear_list("To-do"), 0);
+    // A file edited by hand: a list with no name or no items, and an item with no text, are left out.
+    {
+        std::ofstream out(file);
+        out << R"([{"name": "", "items": [{"text": "x"}]}, {"name": "Empty", "items": []}, {"name": "Odd", "items": 5},)"
+               R"( {"name": "Shopping", "items": [{"text": ""}, {"text": "Tea", "outside": false}, 7]}])";
+    }
+    store.load();
+    lists = store.lists();
+    CHECK(lists.size() == 1 && lists[0].name == "Shopping" && lists[0].items.size() == 1 && lists[0].items[0].text == "Tea");
+    // A change is in the file when it returns, written after the lock is let go: a read meanwhile does not wait.
+    g_fsync_delay_ms = 300;
+    std::thread saving([&store] { store.add_to_list("Shopping", {{"Written slowly", false}}); });
+    while (g_fsyncs_under_way == 0) usleep(1000);
+    const unsigned long t0 = sys::now_ms();
+    lists = store.lists();
+    CHECK(sys::now_ms() - t0 < 100);
+    saving.join();
+    g_fsync_delay_ms = 0;
+    CHECK(lists.size() == 1 && lists[0].items.size() == 2);
+    const json kept = util::load_json(file, json::array());
+    CHECK(kept.size() == 1 && kept[0]["items"].size() == 2 && kept[0]["items"][1]["text"] == "Written slowly" &&
+          !kept[0]["items"][1].contains("outside"));
+    store.clear_list("Shopping");
+    CHECK(util::load_json(file, json::object()) == json::array());
 }
 
 // ---------------------------------------------------------------- the main loop's sleep
@@ -753,6 +814,7 @@ int main(int argc, char **argv) {
     test_dynamic_art_setting();
     test_all_day_alerts(root);
     test_store_writes_unlocked();
+    test_lists();
     test_ui_wake();
     test_power_on_leftover(root);
     const std::string helpers = root + "/helpers";

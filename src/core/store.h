@@ -1,4 +1,4 @@
-// Calendar, reminders and long-term memory, each a small JSON file in ~/.local/share/zero-bot.
+// Calendar, reminders, long-term memory and lists, each a small JSON file in ~/.local/share/zero-bot.
 #pragma once
 #include <atomic>
 #include <climits>
@@ -77,6 +77,20 @@ struct Memory {
     time_t created = 0;
 };
 
+// A list the user keeps (shopping, to-do, notes or one of their own), and its items in the order added. Read only
+// when asked for (the list tool), never sent with every request as memories are.
+struct ListItem {
+    std::string text;
+    // Added while text from outside (a web page, a photo) was in what the model saw: read back to the model, it is
+    // text from outside again (agent/consent.h), since the page may have put it there.
+    bool outside = false;
+};
+
+struct UserList {
+    std::string name;          // as shown and read: "Shopping", "To-do", "Notes", "Packing"
+    std::vector<ListItem> items;
+};
+
 class Store {
 public:
     static Store &get();
@@ -148,6 +162,13 @@ public:
     bool delete_memory(int id);
     void clear_memories();
 
+    // Lists, each kept while it has items, in the order they were made. A list is named exactly as it is
+    // kept (the list tool matches what the user said to it).
+    std::vector<UserList> lists();
+    void add_to_list(const std::string &name, const std::vector<ListItem> &items);   // the list made if new
+    int remove_from_list(const std::string &name, const std::vector<std::string> &texts);   // how many items went
+    int clear_list(const std::string &name);                                       // how many items went with it
+
     // Reminders and calendar alerts that have just become due, each returned once: a one-off reminder
     // leaves the list, a repeating one moves on to its next time after `now`, an event is marked.
     std::vector<Due> take_due_alerts(time_t now);
@@ -164,6 +185,7 @@ private:
     void save_calendar();
     void save_reminders();
     void save_memory();
+    void save_lists();
     void queue(const char *file, json contents);   // with mtx_ held
     void write_queued();                           // without it
     void timers_changed();      // with mtx_ held
@@ -175,6 +197,7 @@ private:
     std::vector<CalEvent> events_;
     std::vector<Reminder> reminders_;
     std::vector<Memory> memories_;
+    std::vector<UserList> lists_;
     std::vector<Reminder> ended_;   // timers that have ended recently (not stored)
     int next_id_ = 1;
     bool timers_unsaved_ = false;   // take_ended_timers has changed the list since the file was written

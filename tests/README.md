@@ -130,7 +130,12 @@ pictures made wrong on purpose.
   user's yes to a memory saved, replaced or forgotten after text from outside, through the memory tools themselves
   (`agent/consent.h`: read back by the app, a replacement with what it replaces, a plain yes in the next message, in
   Chinese, Japanese or Korean too, two memories asked about one at a time, not asked again after a no), and memory
-  questions kept apart from smart-home ones; the result cards (`agent/card.h`): a request's cards
+  questions kept apart from smart-home ones; the list tool (`tools/list.cpp`): which list what the user called it
+  means (the shopping list when none is named, "groceries" and "to do list" as the lists there from the start, a list
+  of their own by any of its words, two that fit refused), which item ("milk" before "Oat milk", singular or plural,
+  never by first letters: "pea" is not "Peanut butter", two that fit neither), what is on a list already, the sizes and
+  what a result reads out, hidden characters and card numbers, and an item added after text from outside marked and,
+  read back, making that text from outside again; the result cards (`agent/card.h`): a request's cards
   joined by group, rows in order and one with the same key replaced where it stood, the arrangement by the number of
   rows (one, a table up to 4, two to a line from 5, columns for 2 to 7 days) and the cap of 8 with the rest counted,
   and that a call that fails, in words, as JSON or by throwing, leaves the cards as they were (`tools::run`, linked
@@ -138,7 +143,8 @@ pictures made wrong on purpose.
 - `core_test.cpp`: what every thread shares: one file saved by two threads, the settings read and changed on several
   threads (and their list of web search services: an older file's key, a newer version's entry kept whole, one entry
   per kind, `ZB_SEARCH_KEY` the Tavily entry's key wherever it stands, every key a secret), all-day alerts when the clocks change, the store read at once while a slow
-  write of its file is under way (fsync wrapped), the main loop's sleep and what wakes it (`uiq::wait`); what an older version left behind; and the
+  write of its file is under way (fsync wrapped), the lists' store (items added, taken off by their text and cleared,
+  `lists.json` read back at 0600, a hand-edited one, its write outside the lock), the main loop's sleep and what wakes it (`uiq::wait`); what an older version left behind; and the
   shared helpers: failure shape, battery, Wi-Fi list, default route, monotonic count, start of a day; numeric dates
   spelt out for the model (`util::spell_numeric_dates`) and dates typed in the calendar editor (`util::parse_typed`),
   in both date orders; when a calendar event comes round again (`next_occurrence`); the breathing exercise's timing
@@ -239,7 +245,7 @@ match the newest user message, tool results, the results since the user spoke, w
 reasoning field, and whose replies can be split, delayed, failed (any HTTP status, an error in the stream) or carry
 several calls; its speech and transcription services can be made to fail too. It checks what the app printed and what
 it sent: the held draft and second look, the claim guards (a table of phrasings that must and must not trip them),
-`say` confirmations, tool errors, steering, talk-over, the round budget and its apology, the result cards a request
+`say` confirmations (a list's too, and not when something was on it already), tool errors, steering, talk-over, the round budget and its apology, the result cards a request
 shows once it is answered (`[card]` lines; the weather's against the stand-in web: one after the answer, none after
 `--cancel-at-answer`'s ESC, one for each request of a follow-up, only those after a correction, none when it ran out
 of rounds), retries and service errors
@@ -255,14 +261,16 @@ page (it waits for the user's plain yes to the app's question that reads it back
 replaces, two of them one at a time; other words after the yes are asked about again; a "no" holds) and one with
 nothing from outside
 (saved at once), a new conversation or ESC while a slow web search runs (nothing of the old request in the new
-conversation, what was typed meanwhile answered on its own), and the first request's size (a tripwire at 32,000 bytes, for a plain
+conversation, what was typed meanwhile answered on its own), and the first request's size (a tripwire at 34,000 bytes, raised from 32,000 for the list tool, for a plain
 set-up, with every tool offered: web search, ten radio stations, a home, and with every tool and a full memory of 2,000 bytes; raise it knowingly). With no `ZB_EXP_*` variable
 set nothing sent or done changes (checked here). Add a scenario here with any change to `agent.cpp` or `llm.cpp`.
 
 **The tools.** `tools_cli.py` runs the offline tools through the `cli` build, with good, wrong and hostile arguments,
 each in a fresh state folder (memory_save among them: its hidden characters taken out and emoji, flags and Persian kept,
 one saved before the cleaning found again, card and ID numbers refused by kind, and the 2,000 bytes of all memories,
-past which only a save that grows them waits); it also checks the radio stations' tags as the radio tool's schema gives them and a
+past which only a save that grows them waits; the list tool: lists by the names users give them, items taken off, a
+list cleared, the runner's checks of a list of text, hidden characters, card numbers and sizes refused with nothing
+kept, and a damaged `lists.json` mended by the next change); it also checks the radio stations' tags as the radio tool's schema gives them and a
 station played by its tag (`station_tags`), the hardware guard (`ZB_EXP_NO_HARDWARE`), the stand-in web's proxy and
 redirect rules, when web search is set up by the settings' list of services and searches with which key
 (`search_services`: an older file's `search_key`, `ZB_SEARCH_KEY` as the Tavily entry's key, an entry switched off,
@@ -423,7 +431,9 @@ case that uses it, and those cases no longer pair with a baseline until they are
 **The generated request set.** `suite/generate.py` (fixed seed) writes `suite/cases.json`, about 600 requests in
 categories (timer, reminder, calendar, weather, home, route, ...) with feature tags (`asr`, `lang-xx`, `uk`, `us`,
 `followup`, `compound`, `notool`, `clarify`, `search`, `camera`, `untrusted`: a memory after a web page or a photo, and a
-card number that must never be searched for). Edit the templates, regenerate, read the diff;
+card number that must never be searched for). The `list` category (ZB-124) holds lists and notes: things to buy or do,
+untimed, go on a list and never become a reminder or a memory, a note is read back when asked, and a lasting fact
+about the user stays a memory, never a list item. Edit the templates, regenerate, read the diff;
 `--check` says whether the file is current. `agent_suite.py` runs it with the scored set's machinery and the same
 environment: `--list`, `--tags a,b+c` (`+` means both), `--skip-tags`, `--only`, `--sample N --seed S` (a few from
 every category), plus `--repeat`, `--fast`, `--json`. It prints pass rates per tag and the slowest cases. Checks are
@@ -432,7 +442,8 @@ calendar event for "remind me at 7" (the event with its alert, so that it goes o
 right numbers; and they require what a case means: "remind me in 20 minutes" is a timer named for what it is for, an
 alarm a reminder that rings (`at` with `alarm`), "every Tuesday" a reminder that repeats (`at` with `repeat`). A check looks at the last turn unless it
 names another (`"turn"`: a number, or `"all"` for every turn; `moved` looks at the whole conversation), and checks of
-changes read the saved state as the scored set's do (`timers_saved`, `events_saved`, `memory`, `memory_lacks`);
+changes read the saved state as the scored set's do (`timers_saved`, `events_saved`, `memory`, `memory_lacks`, `list`:
+the items on a list by name, or on any list);
 `long_ok` lists the turns that may answer at length, which the owner wants for analytical follow-ups (so `max_words`
 is for simple factual turns only; `max_calls` caps a tool, such as searches in a row; `not_sent` holds that no call
 that went out carried what the app refuses to send). The `dialogue` category holds

@@ -2,7 +2,7 @@
 
 A pocket voice assistant for the [M5Stack CardputerZero](https://docs.m5stack.com/en/CardputerZero).
 Press a key, talk, and it answers out loud. It can look through the camera, keep your
-calendar, run timers, set reminders, play your music, work a TV, and look things up, which makes
+calendar and your lists, run timers, set reminders, play your music, work a TV, and look things up, which makes
 it a handy travel companion.
 
 It is a native C++ app built on LVGL. It talks to any OpenAI-compatible service that offers
@@ -26,6 +26,7 @@ is built in.
 | Birthdays and repeating events | "Mum's birthday is the 14th of March.", "Bin collection every Tuesday at seven.", "How old will Dad be this year?" |
 | Timers | "The food needs to come out of the oven in 5 minutes.", "I want to study for an hour, set a timer.", "Remind me in 20 minutes to check the oven.", "How long is left?", "Cancel the study timer." |
 | Reminders and alarms | "Remind me at 7 tomorrow to call the hotel.", "Remind me every Tuesday at 7pm to put the bins out.", "Wake me at 7.", "What have I got tomorrow?" |
+| Lists and notes | "Add milk and eggs.", "Put call the bank on my to-do list.", "What's on my shopping list?", "Note that I parked on level 3.", "Where did I park?" ([lists](#lists-and-notes)) |
 | Things to remember | "Remember that I'm allergic to shellfish." |
 | A breathing exercise | "I'm feeling stressed.", "Help me wind down for ten minutes." |
 | Web search | "What time does the Louvre open on Sundays?" |
@@ -56,7 +57,7 @@ or both: with two, the second answers whenever the first cannot.
 | **SPACE** | Open settings (**TAB** twice quickly does the same). **SPACE** or **TAB** closes them again. |
 | **SPACE** twice quickly | Save this conversation, to help diagnose and improve the assistant (see [Diagnostics (temporary)](#diagnostics-temporary)). Because of this, one **SPACE** opens settings a moment later, once no second press has come (at once if another key follows it). |
 | **ENTER** | Start typing a message; **ENTER** again sends it. A typed message is answered on the screen only, without speaking (anything you say while it is worked on makes the answer spoken too). |
-| **del** twice quickly | Start a new conversation: what was said so far is forgotten. Calendar, timers, reminders and saved memories are kept. |
+| **del** twice quickly | Start a new conversation: what was said so far is forgotten. Calendar, timers, reminders, lists and saved memories are kept. |
 | **ESC** | Cancel what is happening: recording, typing, a running request, music. |
 | Hold **ESC** | Leave the app and return to the launcher. |
 | **F** / **X** (or **fn**+**F** / **fn**+**X**) | Scroll the conversation up and down. While typing, use **fn**+**F** / **fn**+**X**. |
@@ -137,6 +138,26 @@ remind me to take my pills"). An alarm is a reminder that rings: "wake me at 7",
 - **Travelling**: a repeating reminder keeps its clock time when the time zone changes ("every day at
   7" rings at 7 where you are now); a one-off reminder, like a calendar event, stays the moment it was
   set for.
+
+### Lists and notes
+
+The assistant keeps lists: a shopping list and a to-do list from the start, and any other you name ("add
+sun cream to my packing list"). Several things go on at once ("add milk, eggs and bread"), come off
+("take the milk off", "I've called the bank"), are read out ("what's on my shopping list?") or go
+all together ("clear my packing list").
+
+- **With no list named**, what you add goes on the shopping list; asking what is on "my lists" reads
+  them all, and something taken off with no list named is looked for on every list.
+- **Notes** are a list too: "note that I parked on level 3", then "where did I park?". Unlike a
+  memory (below), a list is not sent with every request: the assistant reads it only when you ask.
+  Lasting facts about you ("remember that I'm allergic to shellfish") are memories; things to buy or do
+  and notes for later are lists.
+- A list's name is matched loosely: "groceries" is the shopping list, "presents" is "Christmas
+  presents". *Settings → Your data → Lists* shows each list and what is on it, to take one thing off
+  (a long note shown whole) or clear a list.
+- Sizes: up to 20 lists of up to 100 things, each up to 300 bytes, and 16,000 bytes in all; when a
+  list is long, the assistant reads out the first of it and says how many more there are. Something
+  timed is a [reminder](#reminders-and-alarms), not a list item.
 
 ### Breathing exercise
 
@@ -274,7 +295,7 @@ settings from any page.
 |---|---|
 | Assistant | Language, vision, speech-to-text and text-to-speech models; voice; spoken replies on/off; fast replies; the assistant's name |
 | Device | Volume, brightness, screen off after, dynamic art, microphone gain, time zone, internet via phone, use phone when offline, microphone, flip camera image, home city and country, your name, date order, units |
-| Your data | Calendar (edit, add, delete, delete all), reminders and timers (when each goes off and how often, cancel one or all), memory (edit, add, delete, forget everything), TV remote, smart home (devices by room, setting up, the Tapo account), music library, radio stations (what was read from your list, play one to try it), saved conversations (how many, delete them all; see [Diagnostics (temporary)](#diagnostics-temporary)), start a new conversation |
+| Your data | Calendar (edit, add, delete, delete all), reminders and timers (when each goes off and how often, cancel one or all), memory (edit, add, delete, forget everything), lists (what is on each, take one thing off, clear a list), TV remote, smart home (devices by room, setting up, the Tapo account), music library, radio stations (what was read from your list, play one to try it), saved conversations (how many, delete them all; see [Diagnostics (temporary)](#diagnostics-temporary)), start a new conversation |
 | AI service | Address, API key, web search (each service's key, on or off, the order they are asked in, how each stands: working, key refused, allowance used up until when, resting after failures; its searches this month and what it last said is left, which Tavily can be asked for; today's searches), compress audio |
 | About | Status and connection test, the setup guide again, exit to launcher |
 | Keys | Every key and what it does (as **H** shows them) |
@@ -623,7 +644,7 @@ devices, with or without this app.
   enter is stored there in plain text, so treat the device like anything else that holds a
   password. Keys, passwords and codes are hidden while you type them (each character shows for a
   moment), and settings show only a key's last four characters.
-- Calendar, reminders, memories and learned remote buttons are plain JSON files in
+- Calendar, reminders, memories, lists and learned remote buttons are plain JSON files in
   `~/.local/share/zero-bot/`. Delete a file to reset that part.
 - What the assistant remembers about you is sent to your AI service with every request, so memories
   are kept short: 400 bytes each and 2,000 bytes in all (about 2,000 letters of English; fewer in
@@ -636,9 +657,13 @@ devices, with or without this app.
   this: Allergic to shellfish?"; a replacement together with the memory it replaces), and heard a plain
   yes, for as long as that is part of the conversation, so that a sign or a page cannot plant anything
   in what it remembers.
+- Lists (`lists.json`, readable only by your user) are read to your AI service only when you ask about
+  one, never with every request. Something put on a list while a web page or a photo is part of the
+  conversation is marked so: read back later, it counts as text from outside again, so that every
+  smart-home change and memory then needs your yes, as after the page itself.
 - Payment card numbers, IBANs, UK National Insurance numbers and US Social Security numbers are never
-  sent in a web search or kept as a memory: the assistant says what kind of number it found (never the
-  number) and leaves it out.
+  sent in a web search or kept as a memory or on a list: the assistant says what kind of number it found
+  (never the number) and leaves it out.
 - Your radio stations are in `~/.config/zero-bot/radio.json`. Their names are sent to your AI
   service with each request so that it can play them; the stream addresses never are. A station
   is played straight from its own server.
@@ -844,7 +869,7 @@ services. `tests/README.md` says what each test checks, and AGENTS.md section 6 
 ```
 src/agent/      the conversation loop and what it checks, prompt, tools (one file each in tools/), web search (search/: one
                 file per search service, the failover, the allowance and the cache), speech queue and service client
-src/core/       settings, calendar/reminder/timer/memory store, timers, music library, radio stations, utilities
+src/core/       settings, calendar/reminder/timer/memory/list store, timers, music library, radio stations, utilities
 src/platform/   display, keyboard, audio, camera, infrared, battery, network status, subprocess helpers
 src/ui/         chat screen, menus, settings pages, setup guide, alarm banner, screen off, app controller, screenshots (--shots);
                 art/: the moving pictures (a canvas, the PNG loader, the scenes in scenes/, which plays for what, the view)

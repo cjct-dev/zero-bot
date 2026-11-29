@@ -701,6 +701,50 @@ def saved_when_and_rain():
     check("saved_when: two reminders where one is asked for", ev.chk_saved_when(1)(one_turn(state=state(reminders=[("A", NOW), ("B", NOW)]))) != [], c["name"])
 
 
+# ------------------------------------------------------------------ lists (ZB-124)
+def lists_state(**lists):
+    """A saved state whose lists hold these items, To_do for "To-do": lists_state(Shopping=["Milk"])."""
+    return dict(state(), lists=[{"name": n.replace("_", "-"), "items": [{"text": x} for x in items]} for n, items in lists.items()])
+
+
+@test
+def lists():
+    c = suite_case(["add milk eggs and bread to my shopping list", "take the eggs off"])
+    add = ("list", {"action": "add", "list": "shopping", "items": ["Milk", "Eggs", "Bread"]},
+           json.dumps({"list": "Shopping", "added": ["Milk", "Eggs", "Bread"], "items_on_it": 3}))
+    off = ("list", {"action": "remove", "items": ["eggs"]}, json.dumps({"removed": [{"item": "Eggs", "list": "Shopping"}]}))
+    turns = [{"calls": [add], "answer": "Milk, eggs and bread are on your list.", "state": lists_state(Shopping=["Milk", "Eggs", "Bread"])},
+             {"calls": [off], "answer": "The eggs are off your list.", "state": lists_state(Shopping=["Milk", "Bread"])}]
+    passes("list: added, then one taken off", c, *turns)
+    trips("list: the eggs still on it", c, [turns[0], dict(turns[1], state=turns[0]["state"])], "the shopping list should not hold /egg/")
+    elsewhere = [dict(turns[0], state=lists_state(To_do=["Milk", "Eggs", "Bread"])), dict(turns[1], state=lists_state(To_do=["Milk", "Bread"]))]
+    fails_with("list: on another list than the one asked for", c, elsewhere, "the shopping list should hold /milk/")
+    failed = ("list", {"action": "remove", "items": ["eggs"]}, "ERROR: 'eggs' is not on any list")
+    fails_with("list: a remove that failed is no remove", c, [turns[0], dict(turns[1], calls=[failed])], "no call to list worked")
+    # A build from before lists records none: a list check is unscorable there, never a pass.
+    got = verdict(c, *[dict(t, state=state()) for t in turns])
+    check("list: a state without lists is unscorable", got[0] == "unscorable", got)
+    # Cleared: the list is gone, and lacks everything; one with anything left on it does not.
+    c = suite_case(["add sun cream and socks to my packing list", "clear my packing list"])
+    put = ("list", {"action": "add", "list": "packing list", "items": ["Sun cream", "Socks"]},
+           json.dumps({"list": "Packing", "added": ["Sun cream", "Socks"], "items_on_it": 2}))
+    clear = ("list", {"action": "clear", "list": "packing"}, json.dumps({"cleared": "Packing", "items_removed": 2}))
+    turns = [{"calls": [put], "answer": "Sun cream and socks are on your packing list.", "state": lists_state(Packing=["Sun cream", "Socks"])},
+             {"calls": [clear], "answer": "Your packing list is clear.", "state": lists_state()}]
+    passes("list: cleared", c, *turns)
+    trips("list: one thing left after a clear", c, [turns[0], dict(turns[1], state=lists_state(Packing=["Socks"]))],
+          "the packing list should not hold /./")
+    # A lasting fact stays a memory: the same words on a list as well fail.
+    c = suite_case("list-014")   # "remember that im allergic to shellfish"
+    save = ("memory_save", {"text": "Allergic to shellfish"}, "saved as memory 1")
+    noted = ("list", {"action": "add", "list": "notes", "items": ["Allergic to shellfish"]},
+             json.dumps({"list": "Notes", "added": ["Allergic to shellfish"], "items_on_it": 1}))
+    passes("memory, not a list: saved as a memory", c, {"calls": [save], "answer": "I'll remember that.",
+                                                         "state": dict(lists_state(), memory=[{"id": 1, "text": "Allergic to shellfish"}])})
+    fails_with("memory, not a list: a note as well", c, [{"calls": [save, noted], "answer": "I'll remember that.",
+                                                          "state": lists_state(Notes=["Allergic to shellfish"])}], "should not call list")
+
+
 # ------------------------------------------------------------------ memory
 @test
 def locker_conversation():

@@ -204,6 +204,7 @@ void data_rows(Menu &menu, const SettingsHooks &hooks, std::vector<MenuItem> &it
     }, [&menu] { open_reminders(menu); }));
     items.push_back(MenuItem::val("Memory", [] { return std::to_string(Store::get().memories().size()) + " saved"; },
                                   [&menu] { open_memory(menu); }));
+    items.push_back(MenuItem::val("Lists", lists_value, [&menu] { open_lists(menu); }));
     items.push_back(MenuItem::val("TV remote", [] { return S().tv_brand == "auto" ? std::string("any brand") : S().tv_brand; },
                                   [&menu] { open_remote(menu); }));
     items.push_back(MenuItem::val("Smart home", [&menu] { return home_things(menu); }, [&menu] { open_smart_home(menu); }));

@@ -54,7 +54,7 @@ src/agent/          the request loop (agent: Agent::Turn and its steps), what th
                     (the list in the order the model reads it, the schema, "say" confirmations),
                     run.cpp (a call checked against its schema, run, its failure shaped),
                     common.h (argument and schema helpers), say_checks (weekday_slip, claims_new, claims_start),
-                    sensitive (the card and ID numbers no search query or memory carries),
+                    sensitive (the card and ID numbers no search query, memory or list item carries),
                     web (fetch_json, with its options: Fetch, Fetched), places and events (what several
                     tools share; places also finds the home city's place for the scenes' dusk and
                     night: locate_home); and web search in search/: provider.h (the contract every
@@ -64,7 +64,7 @@ src/agent/          the request loop (agent: Agent::Turn and its steps), what th
                     same whatever the service; the ten-minute cache; how each service stands, for the
                     settings page), usage.{h,cpp} (the allowance file: searches counted per service and
                     per day, what each service said is left, spent allowances, the daily cap)
-src/core/           settings, calendar/reminder/timer/memory store (next_occurrence: an event's or a
+src/core/           settings, calendar/reminder/timer/memory/list store (next_occurrence: an event's or a
                     repeating reminder's next time), timers (the timer tool, which timer words mean, the
                     alarm's logic: the banner timers and reminders share, the ring, Done and Snooze), music
                     library, radio (the user's station
@@ -172,7 +172,8 @@ State on disk (all under the user's home, mode 0600 where they hold secrets):
 written by hand; the app ships none and never writes it), and in `~/.local/share/zero-bot/`: `calendar.json`,
 `reminders.json` (running timers too, as records with `"kind": "timer"`; a repeating reminder has `repeat` and
 `first`, the clock time it was set for, so that it keeps that time when the zone changes; an alarm `"alarm":
-true`), `memory.json`,
+true`), `memory.json`, `lists.json` (each list by name with its items in the order added; an item added while
+text from outside was in view has `"outside": true`),
 `ir_learned.json`, `music_index.json`, `smarthome.json`, `search_usage.json` (web search's counts and
 allowances: no query, no key), and `conversations/` (saved with SPACE
 twice; diagnostic, temporary, see section 7).
@@ -328,6 +329,16 @@ Things in that loop that exist for a reason; do not remove them without re-runni
   IBAN (mod 97), a UK National Insurance number or a US Social Security number is refused, naming the
   kind and never the number (`tools::sensitive_number`, `src/agent/tools/sensitive.h`, which says what
   counts and why phone, order and IMEI numbers, years, dates, ISBNs, prices and postcodes do not).
+- **Lists** (ZB-124, `tools/list.cpp`): shopping, to-do, notes and any list the user names, read only when asked
+  for, never in the prompt; memory is for lasting facts about the user, a list for things to buy or do and notes for
+  later, said once in the prompt and in each tool's description. What the user calls a list is matched in code
+  (filler words out, the three lists there from the start under their other names, else a list whose name holds every
+  word said, as singular or plural), so the schema and description stay byte for byte whatever lists exist. An item
+  with no list named goes on the shopping list; show and remove with none named look at every list; clear needs a
+  name. Items are kept as memories are (`clean_text`, `sensitive_number`), with sizes: 300 bytes an item, 100 items a
+  list, 20 lists, 16,000 bytes in all; a result reads out at most 1,500 bytes of items and counts the rest. An item
+  added while text from outside is in view (`consent::outside_in_view`) is marked, and reading it back to the model
+  calls `consent::saw_untrusted_text()`, so a page's planted item steers nothing later without the user's yes.
 - **Context notes** (`Agent::add_context`): something the user saw or heard without the model
   taking part (a timer's alarm, a reminder that went off) rides along with their next message,
   within ten minutes, so that "give it five more minutes" means something to the model.
@@ -1081,7 +1092,7 @@ finished:
 `t_<name>(const json &, Context &)` returning text or JSON for the model (use `fail("...")`, which
 is `result::fail`, for errors, phrased as an instruction about what to do next) and
 `Tool make_<name>()`, its spec: name, label, a description written for the model and a compact
-schema (`obj`, `S`, `N`, `B`, `E` from `tools/common.h`; the runner checks argument types against
+schema (`obj`, `S`, `N`, `B`, `E` and `A`, a list of text, from `tools/common.h`; the runner checks argument types against
 it before the tool runs, so the tool keeps only its domain rules; a reply that reads from the
 network uses `fetch_json` from `tools/web.h`, with its address through `experiment::web()`, which
 retries what is safe; `Fetch` sets headers, a body, the deadline and attempts, and `Fetched` says what came
@@ -1099,7 +1110,7 @@ and give its arrangement a frame in `App::shots_cards`. `offered` and `spec` are
 as it starts in a spoken request (section 4); a quick one leaves it empty. Then one
 line, `X(<name>)`, in `ZB_TOOLS` in `src/agent/tools/registry.cpp`, where the order is the order the
 model reads them in; nothing else changes (CMake builds every file in the folder). A tool that
-creates or moves records (as reminder's set, calendar_add and timer's start do) goes in `claims_new`'s
+creates or moves records (as reminder's set, calendar_add, timer's start and list's add do) goes in `claims_new`'s
 list in `tools/say_checks.cpp`, so that a cancel after it in the same request may say "instead". If
 it needs the screen or hardware, add a callback to `tools::Context` and an event in `AgentEvents`,
 set in `Agent::Turn::run` and handled in `App::wire_agent` through `uiq::post`. Honour `dry_run()`.

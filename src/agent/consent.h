@@ -48,6 +48,8 @@ std::string put_question(unsigned long now_ms);
 // Why an action needs a yes because text from outside is still in what the model sees, ending in `rule`
 // ("devices change only at the user's own word"); "" when no such text is in view.
 std::string outside_reason(const std::string &rule);
+// Whether text from outside is in what the model sees now (outside_reason is "" when not).
+bool outside_in_view();
 
 // The words of a text as questions and answers are compared: letters and digits, lower case (util::plain),
 // split at punctuation beyond ASCII too ("好的。", "“yes”", "that’s fine").

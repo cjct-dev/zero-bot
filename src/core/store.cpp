@@ -24,7 +24,7 @@ static bool read_clock(const std::string &text, util::LocalTime &t) {
 
 void Store::load() {
     std::lock_guard<std::mutex> lk(mtx_);
-    events_.clear(); reminders_.clear(); memories_.clear(); ended_.clear();
+    events_.clear(); reminders_.clear(); memories_.clear(); lists_.clear(); ended_.clear();
     timers_unsaved_ = false;
     zone_seen_ = util::timezone_changes();   // the file's next times were reckoned in the zone the app has
     clock_known_ = false;
@@ -68,6 +68,18 @@ void Store::load() {
         m.created = jget<long long>(j, "created", 0);
         if (m.id > 0 && !m.text.empty()) { memories_.push_back(m); max_id = std::max(max_id, m.id); }
     }
+    // A list without a name, or an item without text (a file edited by hand), is left out.
+    for (auto &j : util::load_json(path_of("lists.json"), json::array())) {
+        UserList l;
+        l.name = jget(j, "name", std::string());
+        for (auto &i : jget(j, "items", json::array())) {
+            ListItem item;
+            item.text = jget(i, "text", std::string());
+            item.outside = jget(i, "outside", false);
+            if (!item.text.empty()) l.items.push_back(item);
+        }
+        if (!l.name.empty() && !l.items.empty()) lists_.push_back(l);
+    }
     next_id_ = max_id + 1;
     timers_changed();
 }
@@ -109,6 +121,20 @@ void Store::save_memory() {
     for (auto &m : memories_)
         arr.push_back({{"id", m.id}, {"text", m.text}, {"created", static_cast<long long>(m.created)}});
     queue("memory.json", std::move(arr));
+}
+
+void Store::save_lists() {
+    json arr = json::array();
+    for (auto &l : lists_) {
+        json items = json::array();
+        for (auto &i : l.items) {
+            json j = {{"text", i.text}};
+            if (i.outside) j["outside"] = true;
+            items.push_back(j);
+        }
+        arr.push_back({{"name", l.name}, {"items", items}});
+    }
+    queue("lists.json", std::move(arr));
 }
 
 namespace {
@@ -593,6 +619,49 @@ void Store::clear_memories() {
     std::lock_guard<std::mutex> lk(mtx_);
     memories_.clear();
     save_memory();
+}
+
+// ---------------------------------------------------------------- lists
+std::vector<UserList> Store::lists() {
+    std::lock_guard<std::mutex> lk(mtx_);
+    return lists_;
+}
+
+void Store::add_to_list(const std::string &name, const std::vector<ListItem> &items) {
+    if (items.empty()) return;
+    WriteAfter write(*this);
+    std::lock_guard<std::mutex> lk(mtx_);
+    auto it = std::find_if(lists_.begin(), lists_.end(), [&](const UserList &l) { return l.name == name; });
+    if (it == lists_.end()) it = lists_.insert(lists_.end(), UserList{name, {}});
+    it->items.insert(it->items.end(), items.begin(), items.end());
+    save_lists();
+}
+
+// Each text takes one item that reads exactly so; a list left without items goes.
+int Store::remove_from_list(const std::string &name, const std::vector<std::string> &texts) {
+    WriteAfter write(*this);
+    std::lock_guard<std::mutex> lk(mtx_);
+    const auto it = std::find_if(lists_.begin(), lists_.end(), [&](const UserList &l) { return l.name == name; });
+    if (it == lists_.end()) return 0;
+    int removed = 0;
+    for (const std::string &t : texts) {
+        const auto item = std::find_if(it->items.begin(), it->items.end(), [&](const ListItem &i) { return i.text == t; });
+        if (item != it->items.end()) { it->items.erase(item); ++removed; }
+    }
+    if (it->items.empty()) lists_.erase(it);
+    if (removed) save_lists();
+    return removed;
+}
+
+int Store::clear_list(const std::string &name) {
+    WriteAfter write(*this);
+    std::lock_guard<std::mutex> lk(mtx_);
+    const auto it = std::find_if(lists_.begin(), lists_.end(), [&](const UserList &l) { return l.name == name; });
+    if (it == lists_.end()) return 0;
+    const int n = static_cast<int>(it->items.size());
+    lists_.erase(it);
+    save_lists();
+    return n;
 }
 
 // ---------------------------------------------------------------- alerts

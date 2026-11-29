@@ -29,7 +29,8 @@ std::string sent_text(const json &v) {
 // tool answers a wrong type the same way: which argument, what it must be, what was sent. A yes or
 // no sent as "true", "yes" or 1 is taken as meant, an enum value in other capitals becomes the
 // listed one, and empty text for a number counts as not given; other text for a number must be one
-// as a whole (util::to_number: "20 minutes" is not 20). Ranges, dates and which names exist stay
+// as a whole (util::to_number: "20 minutes" is not 20). A list of text may be one text alone, which
+// the tool reads as a list of one. Ranges, dates and which names exist stay
 // with each tool. Returns "" when the arguments may go to the tool; `unknown` collects names the
 // schema does not have.
 std::string check_args(const json &props, json &args, std::vector<std::string> &unknown) {
@@ -73,6 +74,11 @@ std::string check_args(const json &props, json &args, std::vector<std::string> &
             else if (s == "true" || s == "yes" || s == "on" || s == "1") v = true;
             else if (s == "false" || s == "no" || s == "off" || s == "0") v = false;
             else return key + " must be true or false, not " + sent_text(v);
+        } else if (type == "array") {   // a list of text; one text alone is taken as a list of one by the tool
+            if (v.is_string()) continue;
+            if (!v.is_array()) return key + " must be a list of text, not " + sent_text(v);
+            for (const json &e : v)
+                if (!e.is_string() && !e.is_number()) return key + " must be a list of text; one entry is " + sent_text(e);
         }
     }
     for (const auto &k : drop) args.erase(k);

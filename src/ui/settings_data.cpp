@@ -1,4 +1,4 @@
-// Settings > Your data: the calendar and its events, reminders and timers, memories, the TV remote,
+// Settings > Your data: the calendar and its events, reminders and timers, memories, lists, the TV remote,
 // saved conversations and radio stations.
 #include "ui/settings_internal.h"
 
@@ -332,6 +332,88 @@ void open_memory(Menu &menu) {
         return items;
     };
     menu.push(std::move(page));
+}
+
+// ---------------------------------------------------------------- lists
+namespace {
+
+std::string items_text(size_t n) { return std::to_string(n) + (n == 1 ? " item" : " items"); }
+
+// List `name`'s items as kept now: none once it has been cleared.
+std::vector<ListItem> items_of(const std::string &name) {
+    for (auto &l : Store::get().lists())
+        if (l.name == name) return l.items;
+    return {};
+}
+
+// One item whole (a note runs longer than a row), and a way to take it off its list.
+void open_list_item(Menu &menu, const std::string &list, const std::string &text) {
+    MenuPage page;
+    page.title = list;
+    page.build = [&menu, list, text]() {
+        std::vector<MenuItem> items;
+        const auto on_it = items_of(list);
+        if (std::none_of(on_it.begin(), on_it.end(), [&](const ListItem &i) { return i.text == text; })) {
+            items.push_back(MenuItem::header("This item was removed"));
+            return items;
+        }
+        Menu::add_paragraph(items, text);
+        items.push_back(MenuItem::action("Remove from the list", [&menu, list, text] {
+            menu.confirm("Remove this item?", "Remove", [&menu, list, text] { Store::get().remove_from_list(list, {text}); menu.pop(); });
+        }, true));
+        return items;
+    };
+    menu.push(std::move(page));
+}
+
+void open_list(Menu &menu, const std::string &name) {
+    MenuPage page;
+    page.title = name;
+    page.build = [&menu, name]() {
+        std::vector<MenuItem> items;
+        const auto on_it = items_of(name);
+        for (const ListItem &i : on_it) {
+            const std::string text = i.text;
+            items.push_back(MenuItem::action(text, [&menu, name, text] { open_list_item(menu, name, text); }));
+        }
+        if (on_it.empty()) {
+            items.push_back(MenuItem::header("Nothing on this list"));
+            return items;
+        }
+        items.push_back(MenuItem::header("Manage"));
+        items.push_back(MenuItem::action("Clear this list", [&menu, name] {
+            menu.confirm("Clear the whole list?", "Clear list", [&menu, name] { Store::get().clear_list(name); menu.pop(); });
+        }, true));
+        return items;
+    };
+    menu.push(std::move(page));
+}
+
+}  // namespace
+
+void open_lists(Menu &menu) {
+    MenuPage page;
+    page.title = "Lists";
+    page.build = [&menu]() {
+        std::vector<MenuItem> items;
+        const auto lists = Store::get().lists();
+        for (const UserList &l : lists) {
+            const std::string name = l.name;
+            const size_t n = l.items.size();
+            items.push_back(MenuItem::val(name, [n] { return items_text(n); }, [&menu, name] { open_list(menu, name); }));
+        }
+        if (lists.empty()) items.push_back(MenuItem::header("No lists yet. Say \"add milk to my shopping list\""));
+        return items;
+    };
+    menu.push(std::move(page));
+}
+
+std::string lists_value() {
+    const auto lists = Store::get().lists();
+    size_t n = 0;
+    for (const auto &l : lists) n += l.items.size();
+    if (lists.empty()) return "none";
+    return std::to_string(lists.size()) + (lists.size() == 1 ? " list, " : " lists, ") + items_text(n);
 }
 
 // ---------------------------------------------------------------- TV remote

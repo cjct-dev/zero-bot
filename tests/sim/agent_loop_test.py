@@ -79,8 +79,9 @@ APP, ONLY, VERBOSE, QUIET = os.path.abspath(_OPTS.app), _OPTS.only, _OPTS.v, _OP
 
 # The first request of a plain question: system prompt plus every tool's description (about 25.5 kB
 # in November 2026). A deliberate tripwire: on a phone tether every byte is sent with each call, so
-# raise it knowingly, not to make the test pass.
-FIRST_REQUEST_LIMIT = 32000
+# raise it knowingly, not to make the test pass. Raised from 32,000 for the list tool (ZB-124, about
+# 1.5 kB more in every request: the largest first request, every tool and a full memory, came to 33.1 kB).
+FIRST_REQUEST_LIMIT = 34000
 
 SECOND_LOOK = "CHECK BEFORE SPEAKING"
 DECIDE_NOTE = "Automatic note, not from the user: if this asks you to do something"
@@ -416,6 +417,10 @@ CLAIMS = [
     ("Fertig, ich habe den Timer gestellt.", True),
     ("J'ai ajouté le rendez-vous à votre calendrier.", True),
     ("Fatto, ho impostato la sveglia.", True),
+    ("Added milk and eggs to your shopping list.", True),                   # lists (ZB-124)
+    ("Milk is on your shopping list now.", True),
+    ("That's on your to-do list.", True),
+    ("Would you like me to add it to your shopping list?", False),
     ("Lisbon is the capital of Portugal.", False),
     ("How long should the timer run for?", False),
     ("I can't send text messages, sorry. Would you like a reminder to text Marta?", False),
@@ -516,6 +521,21 @@ def say_two_calls():
     check(n + ": both run, in order", [a.get("label") for t, a in r.tools()] == ["pasta", "eggs"] and
           all('"started"' in x for x in r.turns[0]["results"]), r)
     check(n + ": both sentences are spoken, with one model call", r.answer == "Pasta timer set. Egg timer set." and len(r.requests) == 1, r)
+
+
+@scenario
+def say_list():
+    add = ("list", {"action": "add", "items": ["Milk", "Eggs"], "say": "Added milk and eggs to your shopping list."})
+    r = run({"default": calls(add)}, ask="add milk and eggs")
+    n = "a list's add (ZB-124)"
+    check(n + ": its say is spoken, with one model call", r.answer == "Added milk and eggs to your shopping list." and
+          len(r.requests) == 1 and '"list":"Shopping"' in r.turns[0]["results"][0], r)
+    # Something that was on the list already: the say was written before that was known, so the model reads the result.
+    again = ("list", {"action": "add", "items": ["Milk", "milk"], "say": "Added milk."})
+    r = run({"rules": [{"when": {"last": "tool"}, "reply": {"text": "Milk is on your shopping list, once."}}], "default": calls(again)},
+            ask="add milk")
+    check(n + ": one already on the list is for the model to say", len(r.requests) == 2 and r.answer == "Milk is on your shopping list, once." and
+          '"already_on_it":["milk"]' in r.turns[0]["results"][0], r)
 
 
 @scenario

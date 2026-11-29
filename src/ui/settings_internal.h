@@ -83,6 +83,8 @@ void pick_model(Menu &menu, const std::string &title, const std::string &mode, s
 void open_calendar(Menu &menu);         // settings_data.cpp
 void open_reminders(Menu &menu);
 void open_memory(Menu &menu);
+void open_lists(Menu &menu);
+std::string lists_value();              // the Your data page's Lists row: "2 lists, 7 items"
 void open_remote(Menu &menu);
 void open_saved_conversations(Menu &menu);   // DIAGNOSTICS (temporary, ZB-051)
 void open_radio(Menu &menu);
