@@ -5348,6 +5348,9 @@
     ],
     "what": "reminder",
     "title": "bank"
+   },
+   {
+    "kind": "events_alert"
    }
   ],
   "env": {},

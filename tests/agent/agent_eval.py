@@ -296,6 +296,13 @@ def shown_state(st, what="all"):
 
 def truthy(v): return v is True or str(v).strip().lower() in ("true", "yes", "1")
 
+def repeat_of(v):
+    """A call's repeat as the app reads it (the runner takes an enum value in any capitals, repeat_arg its other
+    names): "Weekly" is weekly, "every weekday" weekdays; none for a one-off."""
+    r = str(v or "").strip().lower()
+    r = {"annually": "yearly", "annual": "yearly", "every year": "yearly", "weekday": "weekdays", "every weekday": "weekdays"}.get(r, r)
+    return None if r in ("", "none", "never", "no") else r
+
 def has_alert(e):
     """A saved calendar event alerts: it has a lead time (0 is at the start), so it goes off."""
     try: return int(e.get("remind_min", -1)) >= 0
@@ -319,7 +326,7 @@ def at_check(t, tools, ok, what, repeat=None, alarm=False):
     that rings."""
     def asked(c):
         at = str(c.get("at", c.get("start")))[:16]
-        when = at in ok if repeat is None else c.get("repeat") == repeat and at[11:] in {w[11:] for w in ok}
+        when = at in ok if repeat is None else repeat_of(c.get("repeat")) == repeat and at[11:] in {w[11:] for w in ok}
         return when and (not alarm or truthy(c.get("alarm")))
     how = (" repeating " + repeat if repeat else "") + (" as an alarm" if alarm else "")
     if not any(asked(c) for c in calls(t, tools)):

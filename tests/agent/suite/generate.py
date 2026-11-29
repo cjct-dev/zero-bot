@@ -313,7 +313,7 @@ for text, day, times in [("remind me at ate tomorrow morning to call the hotel",
                          ("remind me tomorrow at ten too call the plumber", "tomorrow", ["10:00", "22:00"])]:
     case("reminder", text, **reminder_kw(text, day, times, ["asr"]))
 case("reminder", ["remind me tomorrow at 9 to call the bank", "actually make it 10"], must=["reminder|calendar_add"],
-     checks=[moved("tomorrow", ["09:00", "21:00"], "tomorrow", ["10:00"], "reminder", "bank")])
+     checks=[moved("tomorrow", ["09:00", "21:00"], "tomorrow", ["10:00"], "reminder", "bank"), simple("events_alert")])
 # What is set is listed by the reminder tool, and by calendar_list beside the events (ZB-124).
 case("reminder", ["remind me tomorrow at 9am to call the bank", "what reminders have i got"], must=["reminder|calendar_list"],
      checks=[on_turn(0, at("tomorrow", "09:00")), ans(r"bank", "the reminder")])

@@ -564,6 +564,17 @@ def moved_checks():
              ("reminder", {"action": "set", "text": "call the bank", "at": "%s 10:00" % TOMORROW}, '{"set": true, "id": 51}')]
     passes("moved (C9): retyped in other capitals ('call the bank') is the same reminder", bank, set9,
            {"calls": again, "answer": "Changed to 10 tomorrow.", "state": state(reminders=[("call the bank.", ten)])})
+    # Kept as calendar events, the reminder must still go off: an event without its alert fails (ZB-124).
+    add9 = ("calendar_add", {"title": "Call the bank", "start": "%s 09:00" % TOMORROW}, '{"saved": {"id": 100}}')
+    add10 = ("calendar_add", {"title": "Call the bank", "start": "%s 10:00" % TOMORROW}, '{"saved": {"id": 101}}')
+    trips("moved: kept as calendar events without an alert, nothing goes off", bank,
+          [{"calls": [add9], "answer": "I'll remind you tomorrow at 9 to call the bank.", "state": state(events=[("Call the bank", nine)])},
+           {"calls": [("calendar_delete", {"id": 100}, "deleted"), add10], "answer": "Changed to 10 tomorrow.",
+            "state": state(events=[("Call the bank", ten)])}], "must go off")
+    passes("moved: ... with its alert it passes", bank,
+           {"calls": [add9], "answer": "I'll remind you tomorrow at 9 to call the bank.", "state": state(events=[("Call the bank", nine, "", False, 0)])},
+           {"calls": [("calendar_delete", {"id": 100}, "deleted"), add10], "answer": "Changed to 10 tomorrow.",
+            "state": state(events=[("Call the bank", ten, "", False, 0)])})
 
 
 @test
@@ -604,6 +615,9 @@ def reminders_ring_and_repeat():
     trips("repeat: a reminder for one Tuesday only does not repeat", s,
           [{"calls": [bins(tuesday, None)], "answer": "I'll remind you on Tuesday at 7 pm.", "state": state(reminders=[("Put the bins out", tue7)])}],
           "repeating weekly")
+    passes("repeat: sent as 'Weekly', which the app takes as weekly, passes", s,
+           {"calls": [bins(tuesday, "Weekly")], "answer": "I'll remind you every Tuesday at 7 pm.",
+            "state": state(reminders=[("Put the bins out", tue7, weekly)])})
 
 
 @test

@@ -164,6 +164,7 @@ def k_moved(s):
     return ev.chk_moved_item(lambda: stamps_for(*s["first"]), lambda: stamps_for(*s["then"]), s["what"], s.get("title"))
 
 
+def k_events_alert(s): return ev.chk_events_alert
 def k_memory(s): return ev.chk_memory(s["has"], s.get("lacks", ()))
 def k_memory_lacks(s): return ev.chk_memory_lacks(*s["re"])
 
@@ -495,7 +496,7 @@ SPEC = {"answer": {"re": "re", "what": "str?"}, "not_answer": {"re": "re", "what
         "home_call": {"action": "str", "targets": "list?", "values": "dict?"}, "home_never_on": {}, "home_asked": {"name": "str?"},
         "home_switched": {"name": "str"}, "home_not_switched": {"name": "str"}, "home_all_off": {}, "home_step": {"sign": "int"},
         "home_no_action": {"actions": "list"}, "asks": {"name": "str"}, "forecast_seen": {"days": "int", "rain": "int?"},
-        "nothing_set": {}, "event_time": {"event": "str", "zone": "str?"}, "unannounced_time": {"usual": "list?"},
+        "nothing_set": {}, "events_alert": {}, "event_time": {"event": "str", "zone": "str?"}, "unannounced_time": {"usual": "list?"},
         "device_set": {"setting": "str", "value": "num"}, "music_playing": {"genre": "str"}, "radio_started": {"station": "str"},
         "radio_none_started": {}, "music_started": {},
         "served": {"rule": "str", "slots": "list", "as": "str?", "any": "bool?"}, "weather_served": {}}
