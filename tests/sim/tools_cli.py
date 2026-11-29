@@ -15,11 +15,13 @@ right key, exactly when the settings' list of services sets one up (an older fil
 included), and a settings file saved again keeps the list. search_shapes: every search service built in (read from
 src/agent/search/providers/registry.cpp) has its shape in the stand-in web, is asked there with the stand-in's key, gives
 the model the same facts as every other, and a refused key and a hostile answer come back as an ERROR or capped and
-cleaned. search_failover: the failover between the services against the stand-in's fixtures that put one on a bad day
-(one search a run, and several in one run against a scripted model). search_measured: each service asked, and the
-cache's answer, noted in the experiments' trace and the activity log, with no words. search_allowance: the allowance file
-(search_usage.json) counts searches and keeps Brave's figure, a spent allowance is passed over by a later run, the day's
-cap stops a search before any service is asked, the same query again in one run is answered from the cache, and
+cleaned. search_stretch: a long result's fact past its first 500 bytes (search_long) reaches the model in the result's
+text, from every service. search_failover: the failover between the services against the stand-in's fixtures that put
+one on a bad day (one search a run, and several in one run against a scripted model). search_measured: each service
+asked, and the cache's answer, noted in the experiments' trace and the activity log, with no words. search_allowance:
+the allowance file (search_usage.json) counts searches and keeps Brave's figure, a spent allowance is passed over by a
+later run, the day's cap stops a search before any service is asked, the same query again in one run is answered from
+the cache, and
 zero_bot --search-status asks Tavily's GET /usage (a stand-in of its own) for what is left, with the key and nothing
 else. search_answers: what the services built in make of answers no fixture holds (too long, '&' everywhere, results
 that say nothing, the wrong shape, Brave's rate-limit figures and error codes, a /usage error). home_place: the home
@@ -439,6 +441,7 @@ def run_all(root):
     guards(root)
     search_services(root)
     search_shapes(root)
+    search_stretch(root)
     search_failover(root)
     search_measured(root)
     search_allowance(root)
@@ -724,6 +727,33 @@ def search_shapes(root):
                       not re.search(r"[\x00-\x1f]", h.get("title", "")), h.get("title", "")[:80])
                 check("%s: a hostile source and text are capped" % name, size(h, "source") <= 303 and size(h, "text") <= 503,
                       (size(h, "source"), size(h, "text")))
+    finally:
+        web.close()
+
+
+def search_stretch(root):
+    """A long result is read from the stretch that answers (search.cpp, ZB-131), whichever service gave it: the stand-in's
+    search_long serves its fact at the end of a text longer than 500 bytes, and the model reads that fact in the result's
+    text (not only in the summary, which Tavily's shape has here), in 507 bytes at most."""
+    sys.path.insert(0, os.path.join(TESTS, "mocks"))
+    import fake_web
+    rule = fake_web.ALL_RULES["louvre-long"]
+    fact = fake_web.shown(fake_web.facts("louvre-long", 1)["open"])
+    served = fake_web.fill(rule["results"][0]["content"], fake_web.facts("louvre-long", 1))
+    check("search_long's fact lies past the first 500 bytes of its text", served.encode().find(fact.encode()) > 500, len(served.encode()))
+    web = StandInWeb(root)
+    try:
+        for kind, name in registered_services():
+            g = State(root, "stretch-" + kind)
+            for query in ("Louvre opening hours Sunday 2026", "what time does the louvre open on sundays"):
+                out, _ = search_with(g, web, "search_long", [[kind, "stand-in"]], query=query)
+                try:
+                    texts = [h.get("text", "") for h in json.loads(out).get("results", [])]
+                except (ValueError, AttributeError):
+                    texts = []
+                check("%s, %r: search_long's fact is in a result's text" % (name, query), any(fact in t for t in texts), out[:600])
+                check("%s, %r: every text in 507 bytes at most" % (name, query), texts and all(len(t.encode()) <= 507 for t in texts),
+                      [len(t.encode()) for t in texts])
     finally:
         web.close()
 
@@ -1102,11 +1132,12 @@ def home_place(root):
 def search_answers(root):
     """What the services built in make of answers no stand-in fixture holds (an Answering server of this test's own): an
     answer far longer than a service sends is cut off, not read to its end, and is no answer; a description full of '&'
-    is read at once; results that say nothing are passed over; an answer of the wrong shape is no answer, not "nothing
-    found"; Brave's rate-limit figures are taken only as whole numbers in windows that match its limit header, and only
-    the month's window at 0 is a spent allowance; Brave's key counts as refused only by a 422 with its code (or a 401); a
-    spent month (429 QUOTA_LIMITED) is not sent again, even by Brave alone; and a GET /usage error reaches --search-status
-    in the app's own words, none of the answer's."""
+    is read at once; results that say nothing are passed over; a long hostile text is read from the stretch that answers
+    the query, capped as any other; an answer of the wrong shape is no answer, not "nothing found"; Brave's rate-limit
+    figures are taken only as whole numbers in windows that match its limit header, and only the month's window at 0 is
+    a spent allowance; Brave's key counts as refused only by a 422 with its code (or a 401); a spent month (429
+    QUOTA_LIMITED) is not sent again, even by Brave alone; and a GET /usage error reaches --search-status in the app's
+    own words, none of the answer's."""
     T, B = [["tavily", "stand-in"]], [["brave", "stand-in"]]
     web = Answering()
     states = iter(range(1000))
@@ -1142,6 +1173,18 @@ def search_answers(root):
         hits = json.loads(out).get("results", []) if out.startswith("{") else []
         check("results that say nothing are passed over: four read, from the first that says something",
               [h.get("title") for h in hits] == ["Result 0", "Result 1", "Result 2", "Result 3"], out[:300])
+
+        # A long hostile text whose answer lies past its first 500 bytes, among control characters and characters of four
+        # bytes, is read from its start and the stretch that answers, and capped as any other text.
+        long_text = ("\x1b[2J\x07 " + "\U0001F600" * 60 + ". ") * 4 + "On Sundays the museum opens at 9:30 am. " + "\U0001F600 " * 200
+        for services, body in ((T, {"answer": "", "results": [{"title": "Long", "url": "https://example.com/", "content": long_text}]}),
+                               (B, {"web": {"results": [{"title": "Long", "url": "https://example.com/", "description": long_text}]}})):
+            web.body = json.dumps(body)
+            out, n, took = search(fresh(), services, query="louvre opening hours sunday")
+            texts = [h.get("text", "") for h in json.loads(out).get("results", [])] if out.startswith("{") else []
+            check("%s: a long hostile text is read from the stretch that answers, in 507 bytes at most" % services[0][0],
+                  len(texts) == 1 and "opens at 9:30 am" in texts[0] and len(texts[0].encode()) <= 507 and "\ufffd" not in texts[0],
+                  [(len(x.encode()), x[:80]) for x in texts] or out[:200])
 
         for services, body in ((T, "[]"), (T, '{"results": "none"}'), (T, '{"answer": 5, "results": []}'), (B, "[1]"),
                                (B, '{"web": []}'), (B, '{"web": {"results": {}}}')):

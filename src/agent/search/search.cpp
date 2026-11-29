@@ -8,6 +8,7 @@
 #include <mutex>
 #include <optional>
 #include <set>
+#include <string_view>
 #include <vector>
 
 #include "agent/consent.h"
@@ -121,16 +122,150 @@ Reply sifted(Reply reply, const std::vector<std::string> &keys) {
     return reply;
 }
 
+// A result's text: at most kMaxText bytes of it, or, when the sentence that best answers the query lies past them, the
+// first kLead bytes and kMaxText - kLead from that sentence on (ZB-131: a fact at the end of a long text was lost, and
+// the model answered from memory). A sentence ends at the first word that begins past kUnit bytes of it, and only the
+// first kScan bytes of a text are looked at, so a hostile answer of 512 kB costs the agent's thread little.
+constexpr size_t kMaxText = 500, kLead = 200, kUnit = 200, kScan = 16 * 1024;
+constexpr size_t kMaxTerms = 16;   // the query's words a sentence is scored by
+
+// The length of the character at s[i] when it is part of a word: an ASCII letter, or a character past ASCII but for the
+// spaces, dashes, quotation marks and other punctuation of U+00A0 to U+00BF, U+2000 to U+206F and U+3000 to U+303F
+// ("Louvre’s" is "Louvre" and "s", "Monday–Sunday" two words); else 0. A byte that begins no character is a letter.
+size_t letter_at(std::string_view s, size_t i) {
+    const auto c = static_cast<unsigned char>(s[i]);
+    if (c < 0x80) return isalpha(c) ? 1 : 0;
+    uint32_t cp = 0;
+    const size_t n = util::utf8_at(reinterpret_cast<const unsigned char *>(s.data()), s.size(), i, cp);
+    if (n == 0) return 1;
+    const bool mark = (cp >= 0xA0 && cp <= 0xBF) || (cp >= 0x2000 && cp <= 0x206F) || (cp >= 0x3000 && cp <= 0x303F);
+    return mark ? 0 : n;
+}
+
+// A text's words, given in small letters: runs of letters or of digits, each with where it begins.
+struct Word {
+    std::string_view text;
+    size_t at;
+};
+std::vector<Word> words_of(std::string_view low) {
+    std::vector<Word> out;
+    for (size_t i = 0; i < low.size();) {
+        const bool digits = isdigit(static_cast<unsigned char>(low[i]));
+        auto part = [&](size_t k) -> size_t {   // the bytes at k that go on the word begun at i
+            return digits ? isdigit(static_cast<unsigned char>(low[k])) != 0 : letter_at(low, k);
+        };
+        size_t j = i;
+        for (size_t n; j < low.size() && (n = part(j)) > 0; j += n) {}
+        if (j == i) {   // no word here: the whole character is passed over
+            do ++i; while (i < low.size() && (static_cast<unsigned char>(low[i]) & 0xC0) == 0x80);
+            continue;
+        }
+        out.push_back({low.substr(i, j - i), i});
+        i = j;
+    }
+    return out;
+}
+
+// What a sentence is scored by: the query's numbers and its words of 3 bytes or more, each once ("9:30am" gives 9 and 30).
+std::vector<std::string> terms_of(const std::string &query) {
+    const std::string low = util::lower(query);
+    std::vector<std::string> out;
+    for (const Word &w : words_of(low))
+        if ((isdigit(static_cast<unsigned char>(w.text[0])) || w.text.size() >= 3) && out.size() < kMaxTerms &&
+            std::find(out.begin(), out.end(), w.text) == out.end())
+            out.emplace_back(w.text);
+    return out;
+}
+
+// A word without its ending: a final "s", then "ing", "ed" or "e", each only while 3 bytes are left ("opens", "opened"
+// and "openings" are "open", "prices" and "price" "pric"). A number has none.
+std::string_view stem(std::string_view w) {
+    auto cut = [&w](std::string_view end) {
+        const bool ends = w.size() >= end.size() + 3 && w.substr(w.size() - end.size()) == end;
+        if (ends) w.remove_suffix(end.size());
+        return ends;
+    };
+    cut("s");
+    if (!cut("ing") && !cut("ed")) cut("e");
+    return w;
+}
+
+// Whether a word of the text is a term of the query: the same, or, for words of 4 bytes or more, of the same stem
+// ("opens" is "opening", "Sundays" "Sunday"; "concerns" is not "concert", "every" not "everton", 9 not 90).
+bool same_word(std::string_view a, std::string_view b) {
+    return a == b || (std::min(a.size(), b.size()) >= 4 && stem(a) == stem(b));
+}
+
+// Where each sentence begins: at 0; after ".", "!", "?" or "]" (Tavily's "[...]" between its chunks) and a space, unless
+// a small letter follows ("9 a.m. on Sundays" is one); after a line's end; and at the next word once one has run past
+// kUnit bytes, so that a list without full stops is found by its part.
+std::vector<size_t> starts_of(std::string_view s) {
+    std::vector<size_t> out{0};
+    char last = 0;                    // the last byte before the spaces being read
+    bool gap = false, line = false;   // in a run of spaces; one that holds a line's end
+    for (size_t i = 0; i < s.size(); ++i) {
+        const unsigned char c = s[i];
+        if (isspace(c)) {
+            gap = true;
+            line = line || c == '\n';
+            continue;
+        }
+        const bool stop = std::string_view(".!?]").find(last) != std::string_view::npos && !islower(c);
+        if (gap && last && (line || stop || i - out.back() > kUnit)) out.push_back(i);
+        gap = line = false;
+        last = s[i];
+    }
+    return out;
+}
+
+// The text as the model reads it (kMaxText above): its first kMaxText bytes, unless the query's terms are found most in
+// one sentence that ends past kMaxText and fits the window (kMaxText - kLead bytes); the earliest wins a tie. The window
+// holds that sentence and what follows it, and the sentences before it when the text ends first. Every cut keeps whole
+// characters.
+std::string stretch(const std::string &text, const std::vector<std::string> &terms) {
+    if (text.size() <= kMaxText || terms.empty()) return util::truncate_utf8(text, kMaxText);
+    const std::string_view scan = std::string_view(text).substr(0, kScan);
+    std::vector<size_t> starts = starts_of(scan);
+    size_t limit = text.size();   // where the last sentence read ends
+    if (text.size() > scan.size()) {   // the one the scan cuts short is not read
+        limit = starts.back();
+        starts.pop_back();
+    }
+    const std::string low = util::lower(std::string(scan));
+    const std::vector<Word> words = words_of(low);
+    auto end_of = [&](size_t u) {   // where sentence u ends, its spaces after it left out
+        size_t end = u + 1 < starts.size() ? starts[u + 1] : limit;
+        while (end > starts[u] && isspace(static_cast<unsigned char>(text[end - 1]))) --end;
+        return end;
+    };
+    size_t best = 0, most = 0;
+    for (size_t u = 0, w = 0; u < starts.size(); ++u) {
+        std::vector<bool> found(terms.size());
+        for (const size_t end = end_of(u); w < words.size() && words[w].at < end; ++w)
+            for (size_t t = 0; t < terms.size(); ++t) found[t] = found[t] || same_word(words[w].text, terms[t]);
+        if (const auto n = static_cast<size_t>(std::count(found.begin(), found.end(), true)); n > most) best = u, most = n;
+    }
+    // A sentence that ends past kMaxText and fits the window begins past kLead.
+    if (most == 0 || end_of(best) <= kMaxText || end_of(best) - starts[best] > kMaxText - kLead)
+        return util::truncate_utf8(text, kMaxText);
+    size_t from = starts[best];
+    for (size_t u = best; u > 0 && starts[u - 1] >= kLead && text.size() - starts[u - 1] <= kMaxText - kLead; --u)
+        from = starts[u - 1];
+    return util::truncate_utf8(text, kLead) + " " + util::truncate_utf8(text.substr(from, kMaxText - kLead + 1), kMaxText - kLead);
+}
+
 // What the model reads, whichever service answered: the summary when there is one, and the first results, each part
-// capped, the title cleaned of control characters and only a web page's address as the source.
-std::string shaped(const Reply &reply) {
+// capped (a text to the stretch that best answers `query`), the title cleaned of control characters and only a web
+// page's address as the source.
+std::string shaped(const Reply &reply, const std::string &query) {
     json out = json::object();
     if (!reply.summary.empty()) out["summary"] = util::truncate_utf8(reply.summary, kMaxSummary);
+    const std::vector<std::string> terms = terms_of(query);
     json results = json::array();
     for (const Hit &h : reply.hits) {
         if (results.size() >= kMaxHits) break;
         results.push_back({{"title", util::truncate_utf8(tools::clean_text(h.title), 200)}, {"source", source_of(h.url)},
-                           {"text", util::truncate_utf8(h.text, 500)}});
+                           {"text", stretch(h.text, terms)}});
     }
     out["results"] = results;
     return out.dump(-1, ' ', false, json::error_handler_t::replace);
@@ -332,7 +467,7 @@ void Search::note(const Usable &u, const Reply &reply) {
 // An answer with results is kept for the same query for ten minutes; one that found nothing, or only a summary, is not.
 std::string Search::answered(const Reply &reply) const {
     consent::saw_untrusted_text();   // a web page's words may now steer the model: changes and memories need a yes
-    const std::string out = shaped(reply);
+    const std::string out = shaped(reply, query_);
     if (!reply.hits.empty()) keep(query_, out, revision_);
     return out;
 }
