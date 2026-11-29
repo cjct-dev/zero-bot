@@ -45,7 +45,7 @@ struct Args {
     std::string tool_name, tool_args = "{}";
     std::string stt_file, tts_text, tts_out, bench_wav, bench_opus, shots;
     bool chat = false, keydump = false, discover = false, home_refresh = false, show_prompt = false, show_schema = false;
-    bool search_status = false, dusk = false, version = false;
+    bool search_status = false, dusk = false, version = false, cancel_at_tool = false;
 };
 
 // One option: its flag, its arguments as the usage line names them and how many must follow, what it
@@ -73,6 +73,8 @@ const Option kOptions[] = {
      [](Args &a, char **v, int &i, int) { a.steer = v[++i]; }},
     {"--steer-wav", "FILE.wav", 1, "the same, said aloud: the recording is handed over as speech",
      [](Args &a, char **v, int &i, int) { a.steer_wav = v[++i]; }},
+    {"--cancel-at-tool", "", 0, "with --ask/--ask-wav/--chat: cancel the request as ESC does, as its first tool starts",
+     [](Args &a, char **, int &, int) { a.cancel_at_tool = true; }},
     {"--home-refresh", "", 0, "read names and states from the saved smart-home devices on this network\n"
                               "(ZB_TEST_NETWORK=1: a stand-in network where only 127.x devices are contacted)",
      [](Args &a, char **, int &, int) { a.home_refresh = true; }},
@@ -245,6 +247,7 @@ struct CliRun {
     // Stands in for the user speaking again mid-request, so the steering path can be tested.
     std::string steer;
     std::vector<int16_t> steer_pcm;
+    bool cancel_at_tool = false;      // --cancel-at-tool, until the first tool has started
     std::vector<std::string> chain;   // --follow-ups not sent yet: picked up by the same run
     bool first_text = false;          // the answer under way has shown words
     double first_at = -1;             // when they came, since the request began; -1 for none yet
@@ -270,6 +273,11 @@ AgentEvents cli_events() {
             hold_music();
             Agent::get().submit_audio(std::move(g_cli.steer_pcm));
             g_cli.steer_pcm.clear();
+        }
+        if (g_cli.cancel_at_tool) {
+            g_cli.cancel_at_tool = false;
+            Agent::get().cancel();
+            printf("[cancelled +%.1fs]\n", seconds_since(g_began));
         }
     };
     ev.answer_delta = [](const std::string &) {
@@ -560,6 +568,7 @@ int run_cli(const Args &a) {
     if (!a.steer_wav.empty() && !read_speech(a.steer_wav, g_cli.steer_pcm)) return 2;
     if (audio_observed()) observe_audio();
     g_cli.steer = a.steer;
+    g_cli.cancel_at_tool = a.cancel_at_tool;
     g_cli.chain = util::split(a.follow_ups, '|');
     AgentEvents ev = cli_events();
 #if ZB_EXPERIMENTS

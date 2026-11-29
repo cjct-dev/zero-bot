@@ -31,6 +31,7 @@ Tool make_web_search() {
            t_web_search};
     // A tool that can only fail is a wasted round trip; the prompt says search is unavailable.
     t.offered = [] { return search::configured(Settings::get()); };
+    t.holding = "Let me look that up.";   // a search and the answer read from it take seconds
     return t;
 }
 

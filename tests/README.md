@@ -228,7 +228,10 @@ reasoning field, and whose replies can be split, delayed, failed (any HTTP statu
 several calls; its speech and transcription services can be made to fail too. It checks what the app printed and what
 it sent: the held draft and second look, the claim guards (a table of phrasings that must and must not trip them),
 `say` confirmations, tool errors, steering, talk-over, the round budget and its apology, retries and service errors
-(and what a spoken request that comes to nothing hears), think markers, spelt-out dates, history trimming, smart-home
+(and what a spoken request that comes to nothing hears), a slow tool's holding sentence (said once in a spoken request
+with a web search or a photo, before its answer, on its stream; never shown or sent to the model; none for a typed one,
+a quick tool, after the model's own words, with the microphone open or after ESC), think markers, spelt-out dates,
+history trimming, smart-home
 questions, a byte-identical system prompt (also when web search's allowance runs out mid-conversation, against the
 stand-in web's `tavily_spent`: the tools unchanged too), a memory saved, replaced or forgotten after a photo or a web
 page (it waits for the user's plain yes to a question that reads it back, a replacement with the memory it replaces;
@@ -474,9 +477,10 @@ certificates), `homekit/` (a HomeKit bridge), `hue/` (a Hue Bridge, with test ce
 
 **Command-line modes** in `src/main.cpp` (work in the `cli` build): `--ask "text"`, `--ask-wav FILE.wav` (a spoken
 request, transcribed by the service), `--chat` (`/wav FILE.wav` in it is a spoken request too), `--tool NAME 'JSON'`, `--steer "text"` / `--steer-wav FILE.wav`
-(inject input during the first tool), `--talk-over MS[+LATE][:text]` (hold the microphone open during a request; with
-`--talk-at tool|answer`, from its first tool or once its answer has begun, as TAB does; with `+LATE`, the words arrive
-that long after it closes, as when the app connects to the phone), `--follow-ups "a|b|c"` (chain requests inside one
+(inject input during the first tool), `--cancel-at-tool` (cancel the request as ESC does, as its first tool starts),
+`--talk-over MS[+LATE][:text]` (hold the microphone open during a request; with `--talk-at tool|answer`, from its
+first tool or once its answer has begun, as TAB does; with `+LATE`, the words arrive that long after it closes, as when
+the app connects to the phone), `--follow-ups "a|b|c"` (chain requests inside one
 run), `--stt FILE.wav`, `--tts "text" OUT.raw`, `--codec-bench FILE.wav FILE.opus` (time the MP3 and Opus codecs on
 this machine), `--discover` (smart-home scan), `--home-refresh` (read saved smart-home devices), `--search-status`
 (how each web search service stands and its use, asking Tavily what is left, as its settings page's button does),

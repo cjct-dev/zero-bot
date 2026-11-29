@@ -228,6 +228,18 @@ Things in that loop that exist for a reason; do not remove them without re-runni
   quiet from a spoken question to the end of its answer when that is spoken. A typed request, and
   one said aloud with spoken replies off, holds nothing (`tools::Context::in_conversation` is false
   for it).
+- **Holding sentence** (ZB-125): a tool slow enough to leave a user who is not looking in silence
+  for seconds has fixed words, `Tool::holding` (web_search "Let me look that up.", look "Taking a
+  look."; every other tool none). `Agent::Turn::hold_the_line`, called in `run_tools` as the call
+  starts, queues them once in a request that is heard, and only while nothing of it has been said
+  (`Request::said`, which `to_speech` sets too: the model's own words before the call rule it out);
+  not with the microphone open, nor after a cancel. They go into the speech queue before the
+  answer, which follows on the same stream (no `end_of_answer` between: the answer never overlaps
+  them and held music stays held), synthesised each time (the speech service's first audio could
+  not be measured; a clip kept in memory is the next step if it is slow). Like `say_failed`'s
+  sentence they are the app's: never shown, kept in the conversation, sent to the model or traced
+  as the answer's first sentence. If their synthesis fails, the queue's one note per answer is
+  shown even when the answer is then heard.
 - **The user's yes** (`src/agent/consent.h`, one rule for every action that waits for it): a
   smart-home change that needs the user's yes (a thing with *Ask before switching on*, heating
   outside 10 to 25 degrees, more than eight things, loud volume, after a web page or photo) makes

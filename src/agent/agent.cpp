@@ -337,6 +337,7 @@ private:
         int failures = 0;               // tool calls of this request that failed
         bool failure_guarded = false;   // a "done" after calls that all failed has been withdrawn once
         bool nudged = false;            // an empty reply has been sent back once
+        bool said = false;              // something of this request has been handed to speech to be heard
         std::string done_said;          // the confirmations ("say") of calls that worked, for an answer made here
         // Tool calls that failed in this request, by what they asked (call_key), with their error. The
         // same call is not run again until the user says something more: a change that may have
@@ -351,7 +352,7 @@ private:
             return c.scope == guards::Claim::NoTool ? !acted && !guarded : acted && !any_ok && !failure_guarded;
         }
         void reset() {
-            acted = guarded = any_ok = failure_guarded = nudged = false;
+            acted = guarded = any_ok = failure_guarded = nudged = said = false;
             failures = 0;
             failed_calls.clear();
             done_said.clear();
@@ -408,6 +409,7 @@ private:
     void say_failed(const std::string &sentence);
     int steer_in();
     void wait_while_listening();
+    void hold_the_line(const tools::Tool *tool);
     void to_speech(const std::string &sentence);
     void deliver(const std::string &text);
 
@@ -719,6 +721,7 @@ Agent::Turn::Then Agent::Turn::run_tools(Round &r) {
         const std::string label = tool ? tool->label : c.name;
         a_.set_state(AgentState::Working, label);
         if (a_.ev_.tool) a_.ev_.tool(label);
+        hold_the_line(tool);
         const auto tool_started = std::chrono::steady_clock::now();
         const std::string key = call_key(c.name, c.args);
         const auto earlier = req_.failed_calls.find(key);
@@ -863,11 +866,26 @@ void Agent::Turn::wait_while_listening() {
     while (a_.listening() && !a_.cancel_) usleep(50 * 1000);
 }
 
+// A slow tool's holding sentence (Tool::holding: "Let me look that up."), so that a user who is not looking knows the
+// request is being worked on: said once in a request that is heard, as its first slow call starts, and only while
+// nothing of it has been said (the model's own words before the call rule it out). It is queued before the answer,
+// which follows it on the same stream and never overlaps it; the stream stays open through the tool, so music held
+// for the answer stays held. Like say_failed's sentence it is the app's, not the model's: never shown, never kept in
+// the conversation, never traced as the answer's first sentence. Not while the microphone is open (what the user says
+// then steers the request) nor after a cancel.
+void Agent::Turn::hold_the_line(const tools::Tool *tool) {
+    if (!tool || tool->holding.empty() || !heard() || req_.said || a_.listening() || a_.cancel_) return;
+    req_.said = true;
+    speech_.enqueue(tool->holding);
+}
+
 // Every sentence handed to speech goes through here (traced whether or not it is spoken): spoken when
 // replies are and the request was spoken.
 void Agent::Turn::to_speech(const std::string &sentence) {
     rt_.sentence(sentence);
-    if (heard()) speech_.enqueue(sentence);
+    if (!heard()) return;
+    speech_.enqueue(sentence);
+    req_.said = true;
 }
 
 // An answer made here rather than by the model (a confirmation, an apology): shown, spoken as the
