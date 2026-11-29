@@ -151,10 +151,11 @@ all together ("clear my packing list").
   thing goes: if what you said only comes close to something (a word of a note), the assistant asks.
   When what you add starts a new list, or a clear matched only part of a list's name, it says which.
 - **Notes** are a list too, for what matters only for now: "note that I parked on level 3", then "where
-  did I park?". Unlike a memory (below), a list is not sent with every request: asked about something
-  you told it that its memories do not hold, the assistant looks at your notes. Facts about you that stay
-  true ("remember that I'm allergic to shellfish", "note that my car is a blue Golf") are memories,
-  however you put them; things to buy or do and notes for now are lists.
+  did I park?". Unlike a memory (below), a list is not sent with every request: asked about something you
+  told it that its memories do not hold, the assistant looks at your notes; ask in the note's own terms,
+  as a question that sounds like live information ("which platform is my train?") may not send it there.
+  Facts about you that stay true ("remember that I'm allergic to shellfish", "note that my car is a blue
+  Golf") are memories, however you put them; things to buy or do and notes for now are lists.
 - A list's name is matched loosely: "groceries" is the shopping list, "presents" is "Christmas
   presents". *Settings → Your data → Lists* shows each list and what is on it, to take one thing off
   (a long note shown whole) or clear a list.

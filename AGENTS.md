@@ -332,8 +332,9 @@ Things in that loop that exist for a reason; do not remove them without re-runni
 - **Lists** (ZB-124, `tools/list.cpp`): shopping, to-do, notes and any list the user names, read only when asked
   for, never in the prompt; memory is for what stays true about the user however it is said (a locker number: the
   owner's call), a list for things to buy or do and notes that matter only for now, said once in the prompt and in
-  each tool's description; asked about something they told it that memory does not hold, the model looks at the
-  notes before saying it does not know (the prompt). What the user calls a list is matched in code (filler words
+  each tool's description; asked about something they told it that memory does not hold, the model is to look at the
+  notes before saying it does not know (the prompt), which it does for a question in the note's own terms but not
+  for one it takes for live information (section 8). What the user calls a list is matched in code (filler words
   out, the three lists there from the start under their other names, else a list whose name holds every word said,
   as singular or plural), so the schema and description stay byte for byte whatever lists exist. An item with no
   list named goes on the shopping list; show and remove with none named look at every list, and such a remove takes
@@ -754,12 +755,16 @@ key, real audio), say so plainly rather than implying it was.
   that confirm an action word the question from the action's own data and bind the answer to it; the
   app now does the same (ZB-129: `consent::put_question`), and about 200 lines of wording rules went.
 - An example is read for what it looks like, not for the rule behind it. The list tool first offered "a note for
-  later ('note that I parked on level 3')": "remember my locker is forty-two" went on the notes list 4 runs in 8, and
-  "note that my car is a blue golf" 1 in 3; after a new conversation nothing read the note, so the locker was
-  forgotten. Saying the owner's rule itself, a short-lived note against a lasting fact "however it is said", in the
-  prompt and both tools' descriptions, made it 2 in 8 and 0 in 3 (ZB-124); a locker number stays the closest call.
-  One of those runs also took the old note off alone with say "Corrected, your locker is number 24.": a list's
-  remove now goes through `claims_new`, as a cancel does.
+  later ('note that I parked on level 3')": "remember my locker is forty-two" went on the notes list 4 runs in 8
+  (after a new conversation nothing read it) and "note that my car is a blue golf" 1 in 3. "Short-lived" against
+  "lasting, however it is said" made it 2 in 8; the owner then ruled a locker number a memory, and "a note that
+  matters only for now" against "anything about the user that stays true" made it 1 in 8 (main 0). Wording that
+  fixed one thing moved another: those runs put a note with no list named on the shopping list 3 times in 6, until
+  the list parameter said "'notes' for a note" (6 in 6 to notes). A rule to look at the notes before saying "I don't
+  know", in the prompt, the second look and the description, never got "which platform is my train" looked up after
+  a new conversation (0 in 12): the model takes it for live departures, and the second look accepts its "I can't
+  check live platforms" (ZB-124, suite case list-016). One of those runs also took the old note off alone with say
+  "Corrected, your locker is number 24.": a list's remove goes through `claims_new`, with words of its own.
 
 **The loop**
 - Requests chained inside one run shared one budget of rounds and the last was silently
