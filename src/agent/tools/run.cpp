@@ -184,8 +184,10 @@ std::string run(const std::string &name, const std::string &raw_args, Context &c
         const std::string wrong = check_args(*props, args, unknown);
         if (!wrong.empty()) return fail(wrong + unknown_note(*props, unknown));
     }
+    std::vector<card::Card> cards = ctx.cards;   // put back when the call fails: a failed call shows nothing
     try {
         std::string result = one_shape(util::sanitize_utf8(tool->run(args, ctx)));
+        if (failed(result)) ctx.cards = std::move(cards);
         if (props && failed(result)) result += unknown_note(*props, unknown);
         else if (!failed(result) && !result::awaits_yes(result)) {
             const std::string action = util::lower(str_arg(args, "action"));
@@ -193,6 +195,7 @@ std::string run(const std::string &name, const std::string &raw_args, Context &c
         }
         return result;
     } catch (const std::exception &e) {
+        ctx.cards = std::move(cards);
         // nlohmann's messages begin with a code in brackets: "[json.exception.type_error.302] type must be ..."
         std::string what = e.what();
         const size_t close = what.find("] ");

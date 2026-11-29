@@ -376,6 +376,7 @@ private:
             failed_calls.clear();
             done_said.clear();
             tool_ctx.worked.clear();
+            tool_ctx.cards.clear();
         }
     };
 
@@ -420,6 +421,7 @@ private:
     Then finish_answer(Round &r);
 
     Then next_request();
+    void show_cards();
     int take_request(bool first, bool *spoken);
     void new_request();
     void set_spoken(bool spoken);
@@ -813,10 +815,20 @@ Agent::Turn::Then Agent::Turn::next_request() {
     // This request's answer is complete. Its speech plays out and lets go of the speaker and the music now,
     // not when the turn ends: the next request, typed while it was spoken, may take a while.
     speech_.end_of_answer();
+    show_cards();
     bool spoken = false;
     if (take_request(false, &spoken) == 0) return Then::Finish;
     set_spoken(spoken);
     return Then::NewRequest;
+}
+
+// The request is answered: what its results show besides the words (agent/card.h) goes to the screen once, after the
+// answer. Only a request that was answered comes here (next_request): one cancelled or talked over before its answer
+// was complete, cut short by the service, or out of rounds (its answer asks the user to ask again) shows none.
+void Agent::Turn::show_cards() {
+    std::vector<card::Card> cards;
+    cards.swap(req_.tool_ctx.cards);
+    if (!cards.empty() && !a_.cancel_ && a_.ev_.cards) a_.ev_.cards(cards);
 }
 
 // Input for a request of its own (the turn's first, or one typed or said while the last answer was given): how many
@@ -865,11 +877,16 @@ void Agent::Turn::say_failed(const std::string &sentence) {
 
 // Input that arrived meanwhile joins this request (none once it is cancelled: absorb_inputs). It may be
 // "try that again", so the calls that failed may be made once more. Said aloud, it makes the rest of the
-// answer spoken.
+// answer spoken. The cards of the results before it go: it may be a correction ("no, Porto"), and a card for
+// what the user said no to misleads more than a card the model does not fetch again ("and Porto too").
 int Agent::Turn::steer_in() {
     bool spoken = false;
     const int added = a_.absorb_inputs(false, conversation_, &spoken);
-    if (added > 0) { req_.failed_calls.clear(); rt_.steered(); }
+    if (added > 0) {
+        req_.failed_calls.clear();
+        req_.tool_ctx.cards.clear();
+        rt_.steered();
+    }
     if (spoken) set_spoken(true);
     return added;
 }

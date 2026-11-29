@@ -125,7 +125,11 @@ pictures made wrong on purpose.
   user's yes to a memory saved, replaced or forgotten after text from outside, through the memory tools themselves
   (`agent/consent.h`: read back in a question that asks for the action and no other, a replacement with what it
   replaces, a plain yes in the next message, two memories asked about at once told apart, sentence ends from the reply
-  alone), and memory questions kept apart from smart-home ones.
+  alone), and memory questions kept apart from smart-home ones; the result cards (`agent/card.h`): a request's cards
+  joined by group, rows in order and one with the same key replaced where it stood, the arrangement by the number of
+  rows (one, a table up to 4, two to a line from 5, columns for 2 to 7 days) and the cap of 8 with the rest counted,
+  and that a call that fails, in words, as JSON or by throwing, leaves the cards as they were (`tools::run`, linked
+  with a stand-in registry).
 - `core_test.cpp`: what every thread shares: one file saved by two threads, the settings read and changed on several
   threads (and their list of web search services: an older file's key, a newer version's entry kept whole, one entry
   per kind, `ZB_SEARCH_KEY` the Tavily entry's key wherever it stands, every key a secret), all-day alerts when the clocks change, the store read at once while a slow
@@ -230,7 +234,10 @@ match the newest user message, tool results, the results since the user spoke, w
 reasoning field, and whose replies can be split, delayed, failed (any HTTP status, an error in the stream) or carry
 several calls; its speech and transcription services can be made to fail too. It checks what the app printed and what
 it sent: the held draft and second look, the claim guards (a table of phrasings that must and must not trip them),
-`say` confirmations, tool errors, steering, talk-over, the round budget and its apology, retries and service errors
+`say` confirmations, tool errors, steering, talk-over, the round budget and its apology, the result cards a request
+shows once it is answered (`[card]` lines; the weather's against the stand-in web: one after the answer, none after
+`--cancel-at-answer`'s ESC, one for each request of a follow-up, only those after a correction, none when it ran out
+of rounds), retries and service errors
 (and what a spoken request that comes to nothing hears), a slow tool's holding sentence (said once in a spoken request
 with a web search or a photo, as the call starts (a slow search's too), on the answer's stream; never shown or sent to
 the model; none for a typed one, a quick tool, after the model's own words, with the microphone open or after ESC),
@@ -276,8 +283,11 @@ for too many at once sent twice, and a `GET /usage` error shown in the app's wor
 city's place for the scenes' dusk and night (`home_place`, through `--dusk`: found at the stand-in's place service with
 the country choosing among the places listed, kept with its zone and not asked for again, a zone set elsewhere taking
 over; a city the service does not know, a service that cannot be reached and a place off the globe leaving it unknown;
-at `Answering`, the request carrying the city's name and nothing else), and that a
-live case reaches no real web service (`no_real_web`, which imports the live sets' runner, `agent/agent_eval.py`, to
+at `Answering`, the request carrying the city's name and nothing else), that the cards the weather and share-price
+tools add for the screen hold their result's own figures, rounded as the screen shows them (`cards_match`: the weather
+now and each day of 1, 3 and 7 against the result's words, a gap in the forecast a dash, a share's price, change and
+range in dollars, pence and whole points), with the result alone on standard output and a call that fails adding none,
+and that a live case reaches no real web service (`no_real_web`, which imports the live sets' runner, `agent/agent_eval.py`, to
 run one).
 
 **The package.** `packaging_test.py` (group `packaging`) runs `scripts/package-deb.sh` with a stand-in binary in a
@@ -305,7 +315,9 @@ night, a title with its artist only when both fit: `snap_scenes`; the radio's sc
 while it is away, the screen kept on dimmed, never over the menu, under the alarm banner, as Dynamic art is set:
 `art_rules_ok`), the breathing screen's (its scene while Dynamic art allows it, a frame due within 250 ms, the counter
 the moment the setting goes off and the scene when it comes back, under the alarm banner, nothing due once it ends:
-`breathing_rules_ok`), and how long the main loop sleeps: `shots_idle`). `sim/screens/shots_compare.py` renders them into a temporary folder and
+`breathing_rules_ok`), the result cards (`shots_cards`: each arrangement after its answer, every word on a card whole,
+inside it and clear of the others, only names and lines of words cut with dots, and the next request moving the card up:
+`card_fits`), and how long the main loop sleeps: `shots_idle`). `sim/screens/shots_compare.py` renders them into a temporary folder and
 compares each with `sim/screens/golden/` (small tolerance; differences drawn to `build/shots-diff/`), with the wall
 clock pinned (`sim/screens/fixclock.c`, built with `cc` and preloaded) and stand-ins on `PATH` for the audio, volume
 and network helpers, so it plays no sound and changes nothing on the PC (plain `--shots` plays a chime and sets the
@@ -483,12 +495,13 @@ certificates), `homekit/` (a HomeKit bridge), `hue/` (a Hue Bridge, with test ce
 ## The app's test modes and switches
 
 **Command-line modes** in `src/main.cpp` (work in the `cli` build): `--ask "text"`, `--ask-wav FILE.wav` (a spoken
-request, transcribed by the service), `--chat` (`/wav FILE.wav` in it is a spoken request too), `--tool NAME 'JSON'`, `--steer "text"` / `--steer-wav FILE.wav`
+request, transcribed by the service), `--chat` (`/wav FILE.wav` in it is a spoken request too), `--tool NAME 'JSON'` (the
+result on standard output, each card it adds for the screen on standard error), `--steer "text"` / `--steer-wav FILE.wav`
 (inject input during the first tool), `--talk-over MS[+LATE][:text]` (hold the microphone open during a request; with
 `--talk-at tool|answer`, from its first tool or once its answer has begun, as TAB does; with `+LATE`, the words arrive
 that long after it closes, as when the app connects to the phone), `--at-tool MS:new|esc[:text]` (MS ms after the first
 tool starts, or with 0 as it starts and before it runs, a new conversation as DEL twice starts one, or a cancel as
-ESC, then `text` typed; new without the records),
+ESC, then `text` typed; new without the records), `--cancel-at-answer` (ESC once the answer has begun),
 `--follow-ups "a|b|c"` (chain requests inside one run), `--stt FILE.wav`, `--tts "text" OUT.raw`, `--codec-bench FILE.wav
 FILE.opus` (time the MP3 and Opus codecs on this machine), `--discover` (smart-home scan), `--home-refresh` (read saved
 smart-home devices), `--search-status`

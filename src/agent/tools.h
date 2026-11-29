@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "agent/card.h"
 #include "core/util.h"
 
 namespace tools {
@@ -23,6 +24,10 @@ struct Context {
     // Set by a tool that refused only for what its "say" claims, before doing anything: the same
     // call may be made again at once with another say, or after the step it lacked.
     bool say_refused = false;
+    // What this request's results show on the screen besides their words (agent/card.h), joined as the tools add
+    // them (card::add) on their way to a result that worked; a call that fails leaves them as they were (run()). The
+    // agent shows them once the request is answered and empties the list for the next.
+    std::vector<card::Card> cards;
 };
 
 // "say", for a tool whose effect is fully known from the request (a timer set, a button pressed): the

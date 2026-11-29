@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <unistd.h>
 
+#include "ui/card_view.h"
 #include "ui/theme.h"
 
 using namespace theme;
@@ -276,6 +277,14 @@ void ChatView::add_image(const std::string &image_path, bool owned) {
     lv_obj_set_style_border_width(img, 1, 0);
     lv_obj_set_style_border_color(img, color(kLine), 0);
     after_add();
+}
+
+// A card is a row like any other: the next request pushes it up, the scroll keys reach it again, and it goes with
+// the conversation or the oldest rows.
+lv_obj_t *ChatView::add_card(const card::Card &c) {
+    lv_obj_t *card = card_view::build(add_row(false), c, kInnerW);
+    after_add();
+    return card;
 }
 
 void ChatView::clear() {

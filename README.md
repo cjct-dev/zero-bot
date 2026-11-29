@@ -39,6 +39,11 @@ is built in.
 | Smart-home devices on your own network | "Turn on the bed heater.", "Is the kettle on?", "Switch everything off." |
 | The device itself | "Turn your volume down to 40 percent." |
 
+The weather and share prices also show as a card in the conversation, after the answer: the weather now with
+the day's high and low, or a column a day for a forecast; a share's price and its rise (green, ▲) or fall (red, ▼).
+Several shares asked for together share one card, a line each (two to a line from five on, up to eight; the answer
+gives the rest). The answer itself is unchanged, and the card goes up with the conversation like any line of it.
+
 Weather, currency and share prices use free public services that need no account. Web search
 needs a key for [Tavily](https://tavily.com) or the [Brave Search API](https://brave.com/search/api/),
 or both: with two, the second answers whenever the first cannot.
@@ -704,6 +709,7 @@ smart-home devices. Besides those above, the options are:
 | `--cancel-at-tool` | With `--ask`, `--ask-wav` or `--chat`: cancel the request, as **ESC** does, as its first tool starts |
 | `--talk-over MS[+LATE][:text]`, `--talk-at start\|tool\|answer` | With `--ask`: hold the microphone open for a while during the request, as **TAB** does (with `+LATE`, the words arrive that much later, as when the app first connects to the phone) |
 | `--follow-ups "a\|b\|c"` | With `--ask`: send each of these as the previous answer begins, all inside one run |
+| `--cancel-at-answer` | With `--ask`: cancel the request, as **ESC** does, once its answer has begun |
 | `--prompt`, `--schema` | Print the system prompt and the tools a request would be given right now (radio, web search and the smart home appear only once they are set up) |
 | `--search-status` | How each web search service stands and its use this month, as its settings page shows them, asking Tavily what is left (as the page's button does) |
 | `--home-refresh` | Read the smart-home devices saved for the current network |

@@ -11,6 +11,7 @@
 #include <thread>
 #include <vector>
 
+#include "agent/card.h"
 #include "core/util.h"
 
 // Speaking: an answer that is heard (a spoken request's, with spoken replies on) is being given; talking over
@@ -27,6 +28,8 @@ struct AgentEvents {   // called from worker threads
     std::function<void(const std::string &label)> tool;
     std::function<void(const std::string &jpeg_path)> image;
     std::function<void(const std::string &pattern, int minutes)> breathe;   // show a breathing exercise once the reply is spoken
+    // What the request's results show besides the words (agent/card.h), handed over once it is answered, after the answer.
+    std::function<void(const std::vector<card::Card> &cards)> cards;
     std::function<void(const std::string &message)> error;
 #if ZB_EXPERIMENTS
     // The command line's records for the test sets (cli build only): each tool call as it finishes,
