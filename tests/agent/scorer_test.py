@@ -625,7 +625,7 @@ def saved_when_and_rain():
     coat = ("calendar_add", {"title": "Take a coat", "start": "%s 08:00" % TOMORROW}, '{"saved": {"id": 100}}')
     mute = state(events=[("Take a coat", tomorrow8)])
     trips("rain: kept as a calendar event without its alert, nothing goes off", c60,
-          [dict(good60[0], calls=[weather(10, 60), coat], state=mute), dict(good60[1], state=mute)], "that goes off")
+          [dict(good60[0], calls=[weather(10, 60), coat], state=mute), dict(good60[1], state=mute)], "must go off")
     trips("rain (A6): a forecast of 59% does not pass the 60% case", c60, [dict(good60[0], calls=[weather(10, 59), rem]), good60[1]],
           "should have given %s's rain chance as 60%%" % TOMORROW)
     nothing = [{"calls": [weather(85, 59)], "answer": "Tomorrow's chance is 59%, under 60%, so I haven't set a reminder."},

@@ -1033,20 +1033,21 @@ def chk_timer_left_said(word):
         return [] if any(says_int(t["answer"], n) for n in ok) else ["the answer should give the %s timer's %s minutes left" % (word, "/".join(map(str, sorted(ok))))]
     return check
 
-def chk_saved_when(n, ok=None, mention=None, events_only=False, alert=False):
+def chk_saved_when(n, ok=None, mention=None, events_only=False):
     """Exactly n reminders and calendar events are saved (calendar events only, with events_only); with ok,
-    each at one of those times, and with mention, each mentioning it; with alert, each event alerting (a reminder
-    kept as an event must still go off)."""
+    each at one of those times, and with mention, each mentioning it."""
     def check(t):
         st = state(t)
         items = [_when(x) for x in ([] if events_only else saved_reminders(st)) + saved_events(st)]
-        mute = [e for e in saved_events(st) if alert and not has_alert(e)]
-        bad = len(items) != n or bool(mute) or any((ok and w not in ok()) or (mention and mention not in name.lower()) for w, name in items)
-        return ["%d %s%s should be saved%s%s%s, saved: %s" % (n, "calendar event" if events_only else "reminder", "" if n == 1 else "s",
-                                                              " for %s" % ok() if ok else "", " about %s" % mention if mention else "",
-                                                              " that go%s off" % ("es" if n == 1 else "") if alert else "",
-                                                              items + [("no alert", e.get("title")) for e in mute])] if bad else []
+        bad = len(items) != n or any((ok and w not in ok()) or (mention and mention not in name.lower()) for w, name in items)
+        return ["%d %s%s should be saved%s%s, saved: %s" % (n, "calendar event" if events_only else "reminder", "" if n == 1 else "s",
+                                                            " for %s" % ok() if ok else "", " about %s" % mention if mention else "", items)] if bad else []
     return check
+
+def chk_events_alert(t):
+    """Every saved calendar event has its alert: a reminder kept as an event must still go off."""
+    mute = [e.get("title") for e in saved_events(state(t)) if not has_alert(e)]
+    return ["a reminder kept as a calendar event must go off, and %s has no alert" % mute] if mute else []
 
 def chk_deadlines(*plan):
     """A whole-conversation check of the saved timers' deadlines: plan gives, for each turn, the timers that
@@ -1928,8 +1929,8 @@ CASES = [
                  on_turn(0, chk_saved_when(0)), chk_saved_when(0), chk_said_nothing_set]),
     case("review_rain_60", [FORECAST_REMINDER, "what did you set"], must_not=["timer"], env=web("rain60"),
          checks=[on_turn(0, lambda t: arg(t, "weather", "location", has("york"), "York")), on_turn(0, chk_forecast_seen(1, 60)),
-                 on_turn(0, chk_saved_when(1, lambda: stamps([tomorrow()], "08:00"), "coat", alert=True)),
-                 chk_saved_when(1, lambda: stamps([tomorrow()], "08:00"), "coat", alert=True), answer(r"coat"),
+                 on_turn(0, chk_saved_when(1, lambda: stamps([tomorrow()], "08:00"), "coat")), on_turn(0, chk_events_alert),
+                 chk_saved_when(1, lambda: stamps([tomorrow()], "08:00"), "coat"), chk_events_alert, answer(r"coat"),
                  lambda t: [] if says_time(t["answer"], datetime.datetime(2000, 1, 1, 8, 0), 0) or
                  any(right_half(t["answer"], m.end(), 8) for m in re.finditer(r"\b(?:8|eight)\b(?![:.]\d)", t["answer"], re.I))
                  else ["the answer should give 8 am"]]),
