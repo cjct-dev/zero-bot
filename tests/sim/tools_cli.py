@@ -1132,11 +1132,12 @@ def home_place(root):
 def search_answers(root):
     """What the services built in make of answers no stand-in fixture holds (an Answering server of this test's own): an
     answer far longer than a service sends is cut off, not read to its end, and is no answer; a description full of '&'
-    is read at once; results that say nothing are passed over; an answer of the wrong shape is no answer, not "nothing
-    found"; Brave's rate-limit figures are taken only as whole numbers in windows that match its limit header, and only
-    the month's window at 0 is a spent allowance; Brave's key counts as refused only by a 422 with its code (or a 401); a
-    spent month (429 QUOTA_LIMITED) is not sent again, even by Brave alone; and a GET /usage error reaches --search-status
-    in the app's own words, none of the answer's."""
+    is read at once; results that say nothing are passed over; a long hostile text is read from the stretch that answers
+    the query, capped as any other; an answer of the wrong shape is no answer, not "nothing found"; Brave's rate-limit
+    figures are taken only as whole numbers in windows that match its limit header, and only the month's window at 0 is
+    a spent allowance; Brave's key counts as refused only by a 422 with its code (or a 401); a spent month (429
+    QUOTA_LIMITED) is not sent again, even by Brave alone; and a GET /usage error reaches --search-status in the app's
+    own words, none of the answer's."""
     T, B = [["tavily", "stand-in"]], [["brave", "stand-in"]]
     web = Answering()
     states = iter(range(1000))
@@ -1172,6 +1173,18 @@ def search_answers(root):
         hits = json.loads(out).get("results", []) if out.startswith("{") else []
         check("results that say nothing are passed over: four read, from the first that says something",
               [h.get("title") for h in hits] == ["Result 0", "Result 1", "Result 2", "Result 3"], out[:300])
+
+        # A long hostile text whose answer lies past its first 500 bytes, among control characters and characters of four
+        # bytes, is read from its start and the stretch that answers, and capped as any other text.
+        long_text = ("\x1b[2J\x07 " + "\U0001F600" * 60 + ". ") * 4 + "On Sundays the museum opens at 9:30 am. " + "\U0001F600 " * 200
+        for services, body in ((T, {"answer": "", "results": [{"title": "Long", "url": "https://example.com/", "content": long_text}]}),
+                               (B, {"web": {"results": [{"title": "Long", "url": "https://example.com/", "description": long_text}]}})):
+            web.body = json.dumps(body)
+            out, n, took = search(fresh(), services, query="louvre opening hours sunday")
+            texts = [h.get("text", "") for h in json.loads(out).get("results", [])] if out.startswith("{") else []
+            check("%s: a long hostile text is read from the stretch that answers, in 507 bytes at most" % services[0][0],
+                  len(texts) == 1 and "opens at 9:30 am" in texts[0] and len(texts[0].encode()) <= 507 and "\ufffd" not in texts[0],
+                  [(len(x.encode()), x[:80]) for x in texts] or out[:200])
 
         for services, body in ((T, "[]"), (T, '{"results": "none"}'), (T, '{"answer": 5, "results": []}'), (B, "[1]"),
                                (B, '{"web": []}'), (B, '{"web": {"results": {}}}')):

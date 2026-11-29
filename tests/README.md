@@ -150,8 +150,9 @@ pictures made wrong on purpose.
   fake driver; no service built in is ever asked, and every proxy variable points at a closed local port): the built-in
   registry, what each reply means (`outcome_of`), when search counts as set up, what the model reads of an answer
   (the summary, four results, each part capped, the title cleaned, only a web page's address as the source; a text
-  past 500 bytes read from its start and the sentence holding most of the query's words, word endings matched, when that
-  lies past them, and as before on a tie or no match, cut between characters), and the
+  past 500 bytes read from its start and the sentence holding most of the query's words and what follows it, when that
+  lies past them and fits, words matched by their stems and parted by typographic punctuation, only the first 16 kB
+  looked at, and as before on a tie or no match, cut between characters), and the
   failover, on a clock of the test's own: the user's order, 5 s for the first of several and 8 s in all, every failure
   moving on, a refused key never sent again (nor by a later run, until typed again), a spent allowance passed over
   until it comes back, a rest after two failures in a row, nothing found tried once elsewhere, ESC, and one ERROR
@@ -263,9 +264,10 @@ a search before any service is asked, and `--search-status` asking Tavily's `GET
 `Answering`, since `fake_web.py`'s bytes are hashed into every live case: once, with the key and nothing else, its
 figure kept, a 401 marking the key refused and nothing sent after it), what the services built in make of answers no
 fixture holds (`search_answers`, at `Answering` too: 32 MB cut off and no answer, 400 kB read whole, a description of
-'&' read in time that does not grow as its square, results that say nothing passed over, the wrong shape no answer,
-Brave's rate-limit figures taken only as whole numbers in windows matching its limit header and only the month's at 0
-a spent allowance, Brave's key refused only by a 422 with its code or a 401, a 429 for a spent month sent once and one
+'&' read in time that does not grow as its square, results that say nothing passed over, a long hostile text read from
+the stretch that answers and capped as any other, the wrong shape no answer, Brave's rate-limit figures taken only as
+whole numbers in windows matching its limit header and only the month's at 0 a spent allowance, Brave's key refused
+only by a 422 with its code or a 401, a 429 for a spent month sent once and one
 for too many at once sent twice, and a `GET /usage` error shown in the app's words, none of the answer's), the home
 city's place for the scenes' dusk and night (`home_place`, through `--dusk`: found at the stand-in's place service with
 the country choosing among the places listed, kept with its zone and not asked for again, a zone set elsewhere taking

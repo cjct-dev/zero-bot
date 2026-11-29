@@ -24,6 +24,7 @@
 #include <set>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "agent/search/provider.h"
@@ -652,6 +653,84 @@ void test_stretch(Trio &t) {
     check(text_read(t, cjk, "東京 opening") == repeat("東京", 83) + "…", "a text without spaces keeps its start, cut between characters");
 }
 
+// A word of the text is a term of the query by its stem, not by its first bytes, and typographic punctuation ends a word.
+void test_stretch_words(Trio &t) {
+    // Words that only begin alike: the late sentence would outscore the answer within the first 500 bytes.
+    const std::string concert = lorem(4) + "The Coldplay concert at Wembley starts at 7:30 pm. " + lorem(5) +
+                                "Residents raised concerns about Coldplay crowds and the starting times near Wembley.";
+    check(text_read(t, concert, "coldplay concert start time wembley") == util::truncate_utf8(concert, 500),
+          "\"concerns\" is not \"concert\": the answer in the first 500 bytes stays");
+    const std::string everton = lorem(4) + "Arsenal play Chelsea at the Emirates on Sunday at 4:30 pm. " + lorem(5) +
+                                "Every fan of every club, ever since, will say Arsenal's chances were slim.";
+    check(text_read(t, everton, "everton arsenal kick off") == util::truncate_utf8(everton, 500),
+          "\"every\" is not \"everton\": the answer in the first 500 bytes stays");
+    using Pairs = std::vector<std::pair<const char *, const char *>>;
+    for (const auto &[query, sentence] : Pairs{{"liverpool", "Those who lived through it will tell you."},
+                                              {"market", "The path is marked in red."},
+                                              {"internet", "It is an international museum."},
+                                              {"1200", "It cost 12000 euros."},
+                                              {"is it on", "It is on at 9."}}) {   // words of 2 bytes are no terms
+        const std::string text = lorem(9) + sentence;
+        check(text_read(t, text, query) == util::truncate_utf8(text, 500), std::string("\"") + query + "\" is not in \"" + sentence + "\"");
+    }
+    // The same stem; a dash, typographic quotation marks, a non-breaking space and a typographic apostrophe end a word.
+    for (const auto &[query, sentence] : Pairs{{"price", "Ticket prices rise in May."},
+                                              {"times", "Entry is timed."},
+                                              {"sunday", "Open Monday\u2013Sunday, 9:00\u201318:00."},
+                                              {"sunday", "The \u201cSunday\u201d opening is at 9."},
+                                              {"sundays", "Open on\u00a0Sundays from 9."},
+                                              {"louvre", "The Louvre\u2019s doors open at 9."}}) {
+        const std::string text = lorem(9) + sentence;
+        check(windowed(text_read(t, text, query), text, sentence), std::string("\"") + query + "\" is in \"" + sentence + "\"");
+    }
+}
+
+// Where sentences begin and end, and the window: the best sentence and what follows it, a sentence longer than the window,
+// and only the first 16 kB of a text looked at.
+void test_stretch_window(Trio &t) {
+    // A line's end begins a sentence (one with "Opening times" would win with three words, here it ties with the first).
+    const std::string lines = "Sunday hours vary. " + lorem(9) + "Opening times\nSunday hours: 9 to 6.";
+    check(text_read(t, lines, "sunday hours opening") == util::truncate_utf8(lines, 500), "a line's end begins a sentence");
+    // A small letter after a full stop goes on the sentence ("on Sundays" counts with "Doors", and beats the first).
+    const std::string am = "Doors are heavy. " + lorem(9) + "Doors open at 9 a.m. on Sundays.";
+    check(windowed(text_read(t, am, "doors sundays"), am, "Doors open at 9 a.m. on Sundays."), "\"9 a.m. on Sundays\" is one sentence");
+    // A sentence ends before the spaces after it: this one at byte 500, so it is within the first 500 bytes.
+    const std::string spaces = lorem(8) + std::string(18, 'X') + ". Sunday hours are 9 to 6.   More words here.";
+    check(spaces.compare(476, 24, "Sunday hours are 9 to 6.") == 0 && text_read(t, spaces, "sunday hours") == util::truncate_utf8(spaces, 500),
+          "a sentence that ends at byte 500, spaces after it: the first 500 bytes");
+
+    // An FAQ: the question matches best, and its answer after it is read too.
+    const std::string faq =
+        "Frequently asked questions about visiting the Louvre in Paris, from tickets and entrances to accessibility, "
+        "photography and the cloakroom. Can I bring a bag? Small bags are allowed; large suitcases are not. "
+        "Is there a cloakroom? Yes, free lockers are under the pyramid. Can I bring a pram? Yes, prams are allowed in "
+        "every wing. Is there a cafe? Yes, several, the largest under the pyramid. Can I bring a bag? Small bags are allowed; "
+        "large suitcases are not. Is there a cloakroom? Yes, free lockers are under the pyramid. Are guided tours available? "
+        "Yes, in several languages, booked online in advance. Can I take photos? Yes, without flash. "
+        "What time does the Louvre open on Sundays? On Sundays it opens at 9:30 am and closes at 6 pm. "
+        "Is the museum open on Tuesdays? No, it is closed every Tuesday.";
+    const std::string answer = "What time does the Louvre open on Sundays? On Sundays it opens at 9:30 am and closes at 6 pm.";
+    for (const char *query : {"louvre sunday opening time", "what time does the louvre open on sundays"})
+        check(windowed(text_read(t, faq, query), faq, answer), std::string("an FAQ's answer after its question, for \"") + query + "\"");
+    const std::string more = faq + " " + repeat("Can I eat in the galleries? No, food is kept to the cafes. ", 6);
+    check(text_read(t, more, "louvre sunday opening time").find("… " + answer) != std::string::npos,
+          "with more text after it, the window begins at the question (" + text_read(t, more, "louvre sunday opening time") + ")");
+
+    // A best sentence longer than the window (a run without spaces) keeps the first 500 bytes.
+    const std::string run = lorem(4) + "The museum is open from 9 to 6 every day. " + lorem(4) + "\nhttps://example.org/" +
+                            std::string(400, 'x') + "/louvre-sunday-hours rest.";
+    check(text_read(t, run, "louvre sunday hours") == util::truncate_utf8(run, 500), "a best sentence longer than the window: the first 500 bytes");
+
+    // Only the first 16 kB are looked at: an answer at 10 kB is found, one past 16 kB is not, nor in a 512 kB text.
+    const std::string fact = "On Sundays the museum opens at 9:30 am.";
+    const std::string at_10k = lorem(180) + fact + " " + lorem(20), past_16k = lorem(300) + fact, huge = lorem(9200) + fact;
+    check(windowed(text_read(t, at_10k, "louvre sunday opening"), at_10k, fact), "an answer at 10 kB is found");
+    check(past_16k.size() > 16 * 1024 && text_read(t, past_16k, "louvre sunday opening") == util::truncate_utf8(past_16k, 500),
+          "an answer past the first 16 kB is not looked for: the first 500 bytes");
+    check(huge.size() > 512 * 1024 && text_read(t, huge, "louvre sunday opening") == util::truncate_utf8(huge, 500),
+          "a 512 kB text: the first 500 bytes");
+}
+
 void test_cancelled(Trio &t) {
     t.reset(kAB);
     std::atomic<bool> cancel{false};
@@ -1226,6 +1305,8 @@ int main(int argc, char **argv) {
     test_nothing_found(t);
     test_same_shape(t);
     test_stretch(t);
+    test_stretch_words(t);
+    test_stretch_window(t);
     test_cancelled(t);
     test_counts(t);
     test_periods(t);
