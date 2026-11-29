@@ -33,9 +33,10 @@ nothing from outside, which does not); a saved conversation
 spoken too, counted at the stand-in speech service, with a stand-in player that plays nothing; a spoken
 answer's end signalled at its own request's end, and timed from it, each of two said back to back
 included (those two end together, with the stream they share); music held with a spoken question until its answer has been heard, and not at all with spoken
-replies off); a slow tool's holding sentence (web search, look: said once in a spoken request, before its answer and on its
-stream, never shown, kept or sent to the model; none for a typed request, a quick tool, after the model's own words, with the
-microphone open or after ESC as the tool starts, --cancel-at-tool); a spoken request that comes to
+replies off); a slow tool's holding sentence (web search, look: said once in a spoken request as the call
+starts, a slow search's included, before its answer and on its stream, never shown, kept or sent to the
+model; none for a typed request, a quick tool, after the model's own words, with the microphone open or
+after ESC as the tool starts, --cancel-at-tool); a spoken request that comes to
 nothing (the chat call or the transcription failed, or no words were heard): one short sentence said, not
 kept in the conversation, never said over an open microphone or waited for, its own failure noted after
 the first; JSON from the service nested deeper than 32 levels (an event, an error's body, a
@@ -1096,6 +1097,26 @@ def holding_sentence_said():
     n = "a spoken request with a photo"
     check(n + ": hears its holding sentence, then the answer", spoken_lines(r) == [TAKING_A_LOOK, "It says no parking."] and
           never_to_the_model(r, TAKING_A_LOOK), (spoken_lines(r), r))
+
+
+@scenario
+def holding_sentence_as_the_call_starts():
+    # Said as the search starts, not once it is over: with a search that takes 6.5 s (the stand-in web's tavily_slow) and
+    # a speech service that takes 2 s a sentence, the sentence is asked for before the search's result is back, and has
+    # been made by the time the answer comes, whose speech is then over one synthesis after its first words, not two.
+    script = dict(louvre(calls(LOUVRE), {"when": {"last": "tool"}, "reply": {"text": NINE}}), speech_delay_ms=2000)
+    with stand_in_web("tavily_slow") as web:
+        r = run(script, ask_wav=True, speech=True, env=web, settings=SEARCH_SET_UP)
+    n = "a spoken request with a slow search"
+    asked = next((i for i, q in enumerate(r.requests) if q["rule"] == "speech" and q["body"].get("input") == LOOK_UP), None)
+    back = next((i for i, q in enumerate(r.requests) if q["rule"] not in ("speech", "transcription") and
+                 q["body"]["messages"][-1]["role"] == "tool"), None)   # the chat request the search's result went with
+    check(n + ": the sentence is asked for before the search's result is back", spoken_lines(r) == [LOOK_UP, NINE] and
+          asked is not None and back is not None and asked < back, (asked, back, r))
+    done = re.findall(r"\[speech done \+(\d+\.\d)s\]", r.out)
+    first = r.turns[0]["first"]
+    check(n + ": the answer's speech is over one synthesis after its first words", len(done) == 1 and first and first >= 6.5 and
+          float(done[0]) - first < 3.0, (done, first, r))
 
 
 @scenario

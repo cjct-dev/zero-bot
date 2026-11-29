@@ -721,7 +721,6 @@ Agent::Turn::Then Agent::Turn::run_tools(Round &r) {
         const std::string label = tool ? tool->label : c.name;
         a_.set_state(AgentState::Working, label);
         if (a_.ev_.tool) a_.ev_.tool(label);
-        hold_the_line(tool);
         const auto tool_started = std::chrono::steady_clock::now();
         const std::string key = call_key(c.name, c.args);
         const auto earlier = req_.failed_calls.find(key);
@@ -730,7 +729,7 @@ Agent::Turn::Then Agent::Turn::run_tools(Round &r) {
         else if (earlier != req_.failed_calls.end())
             result = "ERROR: this exact call already failed in this request, so it was not made again. It said: " +
                      earlier->second + ". Change what that asks you to change, or tell the user it did not work";
-        else result = tools::run(c.name, c.args, req_.tool_ctx);
+        else { hold_the_line(tool); result = tools::run(c.name, c.args, req_.tool_ctx); }
         const long tool_ms = static_cast<long>(std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::steady_clock::now() - tool_started).count());
         activity::tool(c.name, c.args, result, tool_ms);   // DIAGNOSTICS (temporary): the activity log
@@ -867,12 +866,12 @@ void Agent::Turn::wait_while_listening() {
 }
 
 // A slow tool's holding sentence (Tool::holding: "Let me look that up."), so that a user who is not looking knows the
-// request is being worked on: said once in a request that is heard, as its first slow call starts, and only while
-// nothing of it has been said (the model's own words before the call rule it out). It is queued before the answer,
-// which follows it on the same stream and never overlaps it; the stream stays open through the tool, so music held
-// for the answer stays held. Like say_failed's sentence it is the app's, not the model's: never shown, never kept in
-// the conversation, never traced as the answer's first sentence. Not while the microphone is open (what the user says
-// then steers the request) nor after a cancel.
+// request is being worked on: said once in a request that is heard, as the first slow call that is made starts, and
+// only while nothing of it has been said (the model's own words before the call rule it out). It is queued before the
+// answer, which follows it on the same stream and never overlaps it; the stream stays open through the tool, so music
+// held for the answer stays held. Like say_failed's sentence it is the app's, not the model's: never shown, never kept
+// in the conversation, never traced as the answer's first sentence. Not while the microphone is open (what the user
+// says then steers the request) nor after a cancel.
 void Agent::Turn::hold_the_line(const tools::Tool *tool) {
     if (!tool || tool->holding.empty() || !heard() || req_.said || a_.listening() || a_.cancel_) return;
     req_.said = true;
