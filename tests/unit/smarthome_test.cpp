@@ -1293,20 +1293,20 @@ void test_confirmation() {
     consent::user_spoke("look at this sign");
     consent::saw_untrusted_text();
     CHECK(has(run(light_off), "this request involved text from outside"));
-    // A heater a photo asked for, from a request of a conversation cleared since, is not switched on, nor asked about;
-    // after the user's next message it is asked about as ever (its own rule).
+    // The bed heater (its own question switched off above) after a photo: a request of a conversation cleared since
+    // neither switches it on nor asks about it; after the user's next message, nothing from outside in view, it is
+    // switched at once.
     home::testing::reset_control();
     consent::user_spoke("what does this sign say?");
     consent::saw_untrusted_text();
-    CHECK(starts(run(on), "CONFIRM"));
+    CHECK(has(run(on), "text from outside"));
     consent::conversation_reset();
     r = run(on);
     CHECK_MSG(r == "ERROR: nothing has been changed, because the user started a new conversation", r);
+    CHECK(g_fake->applied() == before + 3);   // the kitchen light's three changes above
     consent::user_spoke("turn on the bed heater");
     r = run(on);
-    CHECK_MSG(starts(r, "CONFIRM: nothing has been changed yet, because \"Bed heater\" is set to be switched on only after the user "
-                        "says yes"), r);
-    CHECK(g_fake->applied() == before + 3);   // the kitchen light's three changes above, and no heater
+    CHECK_MSG(r == R"({"now":"on","target":"Bed heater"})", r);
     // More than eight things at once, except all lights off.
     home::testing::reset_control();
     std::vector<json> lights;

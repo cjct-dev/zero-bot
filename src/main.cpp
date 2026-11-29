@@ -73,8 +73,8 @@ const Option kOptions[] = {
      [](Args &a, char **v, int &i, int) { a.steer = v[++i]; }},
     {"--steer-wav", "FILE.wav", 1, "the same, said aloud: the recording is handed over as speech",
      [](Args &a, char **v, int &i, int) { a.steer_wav = v[++i]; }},
-    {"--new-at-tool", "MS[:text]", 1, "with --ask/--chat: a new conversation, as DEL twice starts one, MS ms after the\n"
-                                      "first tool of the first request starts, then `text` typed; run without\n"
+    {"--new-at-tool", "MS[:text]", 1, "with --ask/--ask-wav/--chat: start a new conversation as DEL twice does, MS ms\n"
+                                      "after the first tool starts (while it runs), then type `text`; run without\n"
                                       "ZB_EVAL_RECORDS (a request cut in two cannot be recorded)",
      [](Args &a, char **v, int &i, int) { a.new_at_tool = v[++i]; }},
     {"--home-refresh", "", 0, "read names and states from the saved smart-home devices on this network\n"
@@ -249,8 +249,8 @@ struct CliRun {
     // Stands in for the user speaking again mid-request, so the steering path can be tested.
     std::string steer;
     std::vector<int16_t> steer_pcm;
+    std::string new_at_tool;          // --new-at-tool, until the first tool has started
     std::vector<std::string> chain;   // --follow-ups not sent yet: picked up by the same run
-    std::string new_at_tool;          // --new-at-tool, as given; emptied once its thread has started
     bool first_text = false;          // the answer under way has shown words
     double first_at = -1;             // when they came, since the request began; -1 for none yet
 
