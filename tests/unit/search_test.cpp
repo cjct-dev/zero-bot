@@ -555,6 +555,103 @@ void test_same_shape(Trio &t) {
     check(search_for("q").size() < 1100, "a summary is capped");
 }
 
+// What the model reads of one result whose text is `text`, searched for with `query`.
+std::string text_read(Trio &t, const std::string &text, const std::string &query) {
+    t.reset({{"alpha", "key-a"}});
+    t.a.will({answer("", {{"Title", "https://example.com/", text}})});
+    const json j = json::parse(search_for(query), nullptr, false);
+    const json results = j.is_object() ? j.value("results", json::array()) : json::array();
+    return results.empty() ? "(no result)" : results[0].value("text", "(no text)");
+}
+
+std::string lorem(int n) {   // n sentences of 57 bytes, none holding a word of the queries below
+    std::string out;
+    for (int i = 0; i < n; ++i) out += "Lorem ipsum dolor sit amet, consectetur adipiscing elit. ";
+    return out;
+}
+
+std::string repeat(const std::string &s, int n) {
+    std::string out;
+    for (int i = 0; i < n; ++i) out += s;
+    return out;
+}
+
+// Whether `read` is the first kLead (200) bytes of `text`, "…", a space, and one stretch of `text` holding `fact` whole,
+// with no character cut in two, in 507 bytes at most.
+bool windowed(const std::string &read, const std::string &text, const std::string &fact) {
+    const std::string lead = util::truncate_utf8(text, 200) + " ";
+    if (read.size() > 507 || read.rfind(lead, 0) != 0 || read.find("\xEF\xBF\xBD") != std::string::npos) return false;
+    std::string rest = read.substr(lead.size());
+    if (rest.size() >= 3 && rest.compare(rest.size() - 3, 3, "…") == 0) rest.resize(rest.size() - 3);
+    return text.find(rest) != std::string::npos && rest.find(fact) != std::string::npos;
+}
+
+// A long text is read from the stretch that best answers the query (ZB-131): its start and the sentence holding most of
+// the query's words, when that lies past the first 500 bytes; today's first 500 bytes in every other case.
+void test_stretch(Trio &t) {
+    const std::string louvre =
+        "The Louvre is the world's most visited museum, home to some 35,000 works on display across eight curatorial "
+        "departments, from Egyptian antiquities to Italian Renaissance painting. Built as a fortress in the late twelfth "
+        "century under Philip II, it became a royal palace and then, after the Revolution, a public museum in 1793. The "
+        "glass pyramid designed by I. M. Pei opened in 1989 and is now the main entrance. Visitors are advised to plan a "
+        "route in advance: the Denon wing holds the Mona Lisa, the Sully wing the medieval moats, and the Richelieu wing "
+        "the Napoleon III apartments. Tickets are timed, and booking online is strongly recommended, particularly at "
+        "weekends and during school holidays. On Sundays the museum opens at 9:30 am.";
+    const std::string fact = "On Sundays the museum opens at 9:30 am.";
+    for (const char *query : {"louvre opening hours sunday", "Louvre opening hours Sunday 2026", "Louvre museum opening hours Sunday",
+                              "what time does the louvre open on sundays"}) {
+        const std::string read = text_read(t, louvre, query);
+        check(windowed(read, louvre, fact), std::string("search_long's fact past 500 bytes is read whole, for \"") + query + "\" (" + read + ")");
+        check(read.find("… Tickets are timed,") != std::string::npos && read.size() == 359,
+              std::string("with the sentences before it that fit, for \"") + query + "\" (" + read + ")");
+    }
+    const std::string today = util::truncate_utf8(louvre, 500);
+    check(text_read(t, louvre, "is it on") == today, "a query of only short words: the first 500 bytes, as before");
+    check(text_read(t, louvre, "eiffel tower") == today, "no word of the query in the text: the first 500 bytes, as before");
+    check(text_read(t, louvre, "main entrance 1989 sunday") == today,
+          "the sentence that answers best within the first 500 bytes: the first 500 bytes, as before");
+    const std::string early = lorem(3) + "Sunday opening:" + std::string(340, 'Z') + " end. " + lorem(2);
+    check(text_read(t, early, "sunday opening") == util::truncate_utf8(early, 500),
+          "the sentence that answers best begins in the first 200 bytes: the first 500 bytes, as before");
+
+    // At the edge: 500 bytes are read whole, 501 from the stretch that answers.
+    std::string at_500 = lorem(8) + std::string(3, 'X') + ". " + fact, at_501 = lorem(8) + std::string(4, 'X') + ". " + fact;
+    check(at_500.size() == 500 && text_read(t, at_500, "sunday opening") == at_500, "a text of 500 bytes is read whole");
+    check(at_501.size() == 501 && windowed(text_read(t, at_501, "sunday opening"), at_501, fact),
+          "a text of 501 bytes with its answer at the end: that answer is read (" + text_read(t, at_501, "sunday opening") + ")");
+    check(text_read(t, at_501, "eiffel tower") == util::truncate_utf8(at_501, 500), "a text of 501 bytes with no answer: the first 500");
+
+    // A tie keeps the start; a number is matched whole, a short word only as it is, a longer one with its ending.
+    const std::string tie = "Sunday opening is late. " + lorem(9) + fact;
+    check(text_read(t, tie, "sunday opening") == util::truncate_utf8(tie, 500), "a tie with a sentence in the first 500 bytes: the first 500");
+    const std::string late = lorem(9) + "Then it opened in 1989.";
+    check(windowed(text_read(t, late, "entrance 1989"), late, "Then it opened in 1989."), "a number in the query finds its sentence");
+    check(text_read(t, late, "198") == util::truncate_utf8(late, 500), "198 is not 1989");
+    check(text_read(t, late, "the") == util::truncate_utf8(late, 500), "\"the\" is not \"then\"");
+    check(windowed(text_read(t, late, "then"), late, "Then it opened in 1989."), "\"then\" is");
+    check(windowed(text_read(t, late, "openings"), late, "Then it opened in 1989."), "\"openings\" is \"opened\"");
+    check(text_read(t, late, "opera") == util::truncate_utf8(late, 500), "\"opera\" is not \"opened\"");
+
+    // Tavily's "[...]" between chunks ends a sentence: the words on either side are not counted together (here the late
+    // sentence would win with three words; on its own it ties with the first, which keeps the start).
+    const std::string chunks = "Sunday hours vary. " + lorem(9) + "Visit the Louvre [...] Sunday hours: 9 to 6.";
+    check(text_read(t, chunks, "louvre sunday hours") == util::truncate_utf8(chunks, 500), "Tavily's [...] ends a sentence");
+    // A list with no full stop is found by its part.
+    const std::string list = "Opening days: " + repeat("Monday 10 to 6, Tuesday closed, Wednesday 10 to 9, Thursday 10 to 6, ", 12) +
+                             "Sunday 9:30 to 6";
+    check(list.size() > 800 && windowed(text_read(t, list, "sunday hours"), list, "Sunday 9:30 to 6"),
+          "a list without full stops is found by its part (" + text_read(t, list, "sunday hours") + ")");
+
+    // Every cut keeps whole characters: the start's at 200 bytes and the stretch's end fall inside an "é", as does
+    // today's cut at 500 bytes, and inside a character of three bytes.
+    const std::string accents = "x" + repeat("é", 250) + ". Sunday hours: 9 to 6 pm. " + repeat("é", 200);
+    check(text_read(t, accents, "sunday hours") == "x" + repeat("é", 99) + "… Sunday hours: 9 to 6 pm. " + repeat("é", 137) + "…",
+          "the start and the stretch are cut between characters (" + text_read(t, accents, "sunday hours") + ")");
+    check(text_read(t, accents, "eiffel tower") == "x" + repeat("é", 249) + "…", "the first 500 bytes are cut between characters");
+    const std::string cjk = repeat("東京", 100);
+    check(text_read(t, cjk, "東京 opening") == repeat("東京", 83) + "…", "a text without spaces keeps its start, cut between characters");
+}
+
 void test_cancelled(Trio &t) {
     t.reset(kAB);
     std::atomic<bool> cancel{false};
@@ -1128,6 +1225,7 @@ int main(int argc, char **argv) {
     test_spent(t);
     test_nothing_found(t);
     test_same_shape(t);
+    test_stretch(t);
     test_cancelled(t);
     test_counts(t);
     test_periods(t);

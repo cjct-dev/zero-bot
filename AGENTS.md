@@ -1150,8 +1150,9 @@ once, not twice and not never.
 list in `providers/registry.cpp` (the kind is what the settings' list calls it, `SearchService::kind`).
 Nothing else changes (CMake builds every file in the folder): the web_search tool, its description and
 schema, whether it is offered and what the model reads (`search.cpp`: the summary and four results, each
-capped) are the same whichever service answers, so a new service changes nothing the model sees but the
-words. A provider builds its request, sends it with `search::send(address, how, ctx, got, err)` (`fetch_json` to
+capped, a long text to its start and the sentence that best answers the query, ZB-131) are the same whichever
+service answers, so a new service changes nothing the model sees but the words. A provider builds its request, sends
+it with `search::send(address, how, ctx, got, err)` (`fetch_json` to
 `experiment::web(address)`, never following a redirect and reading at most 512 kB; the deadline and attempts are the
 layer's, in `how`; the provider adds its headers and body, and `Fetch::settled` for an answer a resend cannot change,
 as Brave's 429 for a spent month), maps the answer onto `Reply` (summary, hits, read only up to `kMaxHits` that say

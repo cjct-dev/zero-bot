@@ -149,7 +149,9 @@ pictures made wrong on purpose.
   built in (`search::register_provider` after `search::testing::clear_providers`, as `smarthome_test.cpp` does with a
   fake driver; no service built in is ever asked, and every proxy variable points at a closed local port): the built-in
   registry, what each reply means (`outcome_of`), when search counts as set up, what the model reads of an answer
-  (the summary, four results, each part capped, the title cleaned, only a web page's address as the source), and the
+  (the summary, four results, each part capped, the title cleaned, only a web page's address as the source; a text
+  past 500 bytes read from its start and the sentence holding most of the query's words, word endings matched, when that
+  lies past them, and as before on a tie or no match, cut between characters), and the
   failover, on a clock of the test's own: the user's order, 5 s for the first of several and 8 s in all, every failure
   moving on, a refused key never sent again (nor by a later run, until typed again), a spent allowance passed over
   until it comes back, a rest after two failures in a row, nothing found tried once elsewhere, ESC, and one ERROR
@@ -247,8 +249,10 @@ redirect rules, when web search is set up by the settings' list of services and 
 without a key or of a kind a newer version wrote), that every search service built in (`search_shapes`, which reads
 `src/agent/search/providers/registry.cpp`) has its shape in the stand-in web, is asked there with the stand-in's key and
 gives the model the same facts as the others, as plain text, and that a refused key and a hostile answer
-(`search_hostile`) come back as an ERROR or capped and cleaned, the failover between the services against the stand-in's
-fixtures (`search_failover`: the order asked, a second service only after the first failed or found nothing, the
+(`search_hostile`) come back as an ERROR or capped and cleaned, that a long result's fact past its first 500 bytes
+reaches the model in the result's text from every service (`search_stretch`, on `search_long`), the failover between
+the services against the stand-in's fixtures (`search_failover`: the order asked, a second service only after the
+first failed or found nothing, the
 answer that worked or one ERROR, a refused key not sent again by a later run, a spent allowance or one that said
 nothing is left passed over and two failures in a row resting a service within a run, 5 s for a slow first service
 and 8 for one alone, and a query holding a card or ID number refused before any service is asked), each service asked

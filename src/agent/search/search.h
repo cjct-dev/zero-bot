@@ -43,7 +43,8 @@ namespace search {
 bool configured(const Settings &s);
 
 // The web_search tool's result for `query`: {"summary"?, "results": [{"title", "source", "text"}]}, or one
-// "ERROR: ..." when no service answered.
+// "ERROR: ..." when no service answered. A text is its first 500 bytes, or, when the sentence that holds most
+// of the query's words lies past them, its first 200 and 300 around that sentence.
 std::string run(const std::string &query, tools::Context &ctx);
 
 // How a service of the user's list stands, for the settings page: switched off, without a key, its key refused,
