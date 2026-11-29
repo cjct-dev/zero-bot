@@ -274,27 +274,10 @@ void write_home(const std::vector<json> &devices, const json &secrets = json::ob
     home::testing::reset_control();
 }
 
-// The question the newest CONFIRM result told the model to put to the user.
-std::string g_question;
+std::string run(const json &args) { return home::tool_run(args, false); }
 
-std::string question_in(const std::string &confirm) {
-    for (const std::string lead : {"Ask the user: \"", "ask: \""}) {
-        const size_t at = confirm.find(lead);
-        if (at == std::string::npos) continue;
-        const size_t end = confirm.find('"', at + lead.size());
-        if (end != std::string::npos) return confirm.substr(at + lead.size(), end - at - lead.size());
-    }
-    return "";
-}
-
-std::string run(const json &args) {
-    const std::string r = home::tool_run(args, false);
-    if (starts(r, "CONFIRM")) g_question = question_in(r);
-    return r;
-}
-
-// The model's reply puts the newest CONFIRM's question to the user, as it is told to.
-void put_question() { consent::assistant_replied(g_question); }
+// The question the app puts after the request's answer (consent::put_question), as the request loop does.
+std::string put_question() { return consent::put_question(g_clock); }
 
 // What the user typed on the setup page of a device, which showed the step the device's driver asks
 // for now.
@@ -308,7 +291,7 @@ const home::Thing *find_thing(const home::NetworkEntry &e, const std::string &de
     return nullptr;
 }
 
-// The user is asked, the user says `answer`, and the same call is made again.
+// The app asks its question, the user says `answer`, and the same call is made again.
 std::string answer_and_repeat(const json &args, const std::string &answer) {
     put_question();
     consent::user_spoke(answer);
@@ -1090,41 +1073,46 @@ void test_commands() {
 
 // ---------------------------------------------------------------- questions before risky changes
 void test_confirmation() {
-    Section s("safety: ask_first and the other questions are asked in code and cannot be skipped");
+    Section s("safety: ask_first and the other questions are asked in code, put by the app, and cannot be skipped");
     g_fake->reset();
     write_home(mixed_home());
     const json on = {{"action", "on"}, {"target", "Bed heater"}};
     std::string r = run(on);
-    CHECK_MSG(starts(r, "CONFIRM: nothing has been changed yet, because \"Bed heater\" is set to be switched on only after the "
-                        "user says yes. Ask the user: \"Turn on Bed heater?\""), r);
-    CHECK(g_question == "Turn on Bed heater?");
+    CHECK_MSG(r == "CONFIRM: nothing has been changed yet, because \"Bed heater\" is set to be switched on only after the user "
+                   "says yes. The app puts this question to the user after your reply, one question at a time: \"Shall I turn on "
+                   "Bed heater?\" Do not ask it yourself. Only if they answer yes to it, call smart_home again with the same request.", r);
     CHECK(g_fake->applied() == 0);
     // Asking again straight away, or with any flag the model might invent, changes nothing.
     CHECK(starts(run(on), "CONFIRM"));
     CHECK(starts(run({{"action", "on"}, {"target", "Bed heater"}, {"confirmed", true}, {"confirm", "yes"}, {"force", true}}), "CONFIRM"));
-    consent::assistant_replied("Shall I turn on the bed heater?");   // the model's own words for the question
+    // The app puts the question, once, word for word; a yes in the next message lets the same change through.
+    CHECK_MSG(put_question() == "Shall I turn on Bed heater?", "the question put");
+    CHECK(put_question().empty());
     consent::user_spoke("yes please");
     r = run(on);
     CHECK_MSG(r == R"({"now":"on","target":"Bed heater"})", r);
     CHECK(g_fake->applied() == 1);
     // One yes, one change.
     CHECK(starts(run(on), "CONFIRM"));
-    // "No" is not a yes.
-    CHECK(starts(answer_and_repeat(on, "no, leave it"), "CONFIRM"));
-    CHECK(starts(answer_and_repeat(on, "yes, no wait"), "CONFIRM"));
-    // The question has to have been put: a yes before any reply does not count ...
+    // "No" is not a yes, and its question is not put again in that request, however the model insists.
+    home::testing::reset_control();
+    run(on);
+    r = answer_and_repeat(on, "no, leave it");
+    CHECK_MSG(r == "CONFIRM: nothing has been changed, because the user said no, and they are not asked again in this request. "
+                   "Only if they ask for it once more, call smart_home again with the same request.", r);
+    CHECK(has(run(on), "the user said no"));
+    CHECK(put_question().empty());
+    // Asked for once more, in the next request, it is put again.
+    consent::user_spoke("actually, turn it on");
+    CHECK(starts(run(on), "CONFIRM: nothing has been changed yet"));
+    CHECK(put_question() == "Shall I turn on Bed heater?");
+    consent::user_spoke("yes, no wait");
+    CHECK(has(run(on), "the user said no"));
+    // The question has to have been put: a yes before the app put it does not count.
+    home::testing::reset_control();
     run(on);
     consent::user_spoke("yes");
     CHECK(starts(run(on), "CONFIRM"));
-    // ... nor after a reply that did not put it: one that does not ask, one that asks something
-    // else, one that does not name the thing, or an empty one.
-    for (const char *reply : {"Done.", "Done. Anything else?", "The bed heater stays off.", "Shall I turn it on?", ""}) {
-        run(on);
-        consent::assistant_replied(reply);
-        consent::user_spoke("yes");
-        r = run(on);
-        CHECK_MSG(starts(r, "CONFIRM"), std::string(reply) + " -> " + r);
-    }
     CHECK(g_fake->applied() == 1);
     // The yes has to be the very next thing said.
     run(on);
@@ -1133,49 +1121,138 @@ void test_confirmation() {
     consent::user_spoke("yes");
     CHECK(starts(run(on), "CONFIRM"));
     // A yes covers the change that was asked about, not another one; that one may still follow.
+    home::testing::reset_control();
     run(on);
     CHECK(starts(answer_and_repeat({{"action", "set"}, {"target", "Living room TV"}, {"volume", 90}}, "yes"), "CONFIRM"));
     CHECK(starts(run({{"action", "on"}, {"target", "Bed heater"}, {"brightness", 5}}), "ERROR"));
     CHECK(g_fake->applied() == 1);
     CHECK(starts(run(on), "{"));
     CHECK(g_fake->applied() == 2);
-    // Asking about one change does not ask about another waiting at the same time.
+    // One question at a time: two changes waiting at once are asked one after the other, never answered by one yes
+    // together. The yes answers the first, which the user heard; the second is put once the model asks for it again.
+    home::testing::reset_control();
+    g_clock += 11000;   // past the rate limit for one target
     run(on);
     const json loud = {{"action", "set"}, {"target", "Living room TV"}, {"volume", 90}};
     run(loud);
-    consent::assistant_replied("Set the living room TV to volume 90?");
+    CHECK(put_question() == "Shall I turn on Bed heater?");
+    CHECK(put_question().empty());
     consent::user_spoke("yes");
-    CHECK(starts(run(on), "CONFIRM"));
-    CHECK(starts(run(loud), "{"));
+    CHECK(starts(run(loud), "CONFIRM: nothing has been changed yet"));
+    CHECK(starts(run(on), "{"));
     CHECK(g_fake->applied() == 3);
+    CHECK(put_question() == "Shall I set Living room TV to volume 90?");
+    consent::user_spoke("yes");
+    CHECK(starts(run(loud), "{"));
+    CHECK(g_fake->applied() == 4);
+    // When the model asks for the first alone after its yes, the second, held back, is put after that answer.
+    home::testing::reset_control();
+    g_clock += 11000;
+    run(on);
+    run(loud);
+    CHECK(put_question() == "Shall I turn on Bed heater?");
+    consent::user_spoke("yes");
+    CHECK(starts(run(on), "{"));
+    CHECK(put_question() == "Shall I set Living room TV to volume 90?");
+    consent::user_spoke("yes");
+    CHECK(starts(run(loud), "{"));
+    CHECK(g_fake->applied() == 6);
+    // A question held back is answered within three minutes of when it is put, not of when it was asked for.
+    home::testing::reset_control();
+    g_clock += 11000;
+    run(on);
+    run(loud);
+    CHECK(put_question() == "Shall I turn on Bed heater?");
+    g_clock += 150 * 1000;
+    consent::user_spoke("yes");
+    CHECK(starts(run(on), "{"));
+    CHECK(put_question() == "Shall I set Living room TV to volume 90?");
+    g_clock += 60 * 1000;
+    consent::user_spoke("yes");
+    CHECK(starts(run(loud), "{"));
+    CHECK(g_fake->applied() == 8);
+    // A no to the first drops the questions held behind it, and the note for the model names them; one the model asks
+    // for again is asked afresh.
+    home::testing::reset_control();
+    g_clock += 11000;
+    run(on);
+    run(loud);
+    put_question();
+    CHECK_MSG(consent::user_spoke("no, neither") ==
+                  "this says no to \"Shall I turn on Bed heater?\", so the questions that waited behind it were not asked, and "
+                  "nothing was done about them: \"Shall I set Living room TV to volume 90?\". Offer them again only if the user "
+                  "may still want them; a call for one asks again", "the note");
+    CHECK(consent::said_no());
+    CHECK(put_question().empty());
+    CHECK(starts(run(loud), "CONFIRM: nothing has been changed yet"));
+    CHECK(put_question() == "Shall I set Living room TV to volume 90?");
+    consent::user_spoke("thanks");
+    CHECK(!consent::said_no());
+    // An answer cut short (TAB, ESC) while it was spoken: its question was perhaps not heard, so it is not put, and
+    // a yes then answers nothing; those held behind it drop out.
+    home::testing::reset_control();
+    run(on);
+    run(loud);
+    put_question();
+    consent::answer_cut_short();
+    consent::user_spoke("yes");
+    CHECK(starts(run(on), "CONFIRM: nothing has been changed yet"));
+    CHECK(put_question() == "Shall I turn on Bed heater?");
+    CHECK(put_question().empty());
+    // A no holds in its request even when the question is switched off meanwhile.
+    home::testing::reset_control();
+    run(on);
+    put_question();
+    consent::user_spoke("no");
+    CHECK(has(run(on), "the user said no"));
+    home::set_thing_ask_first(g_net.id(), "fake:plug", "main", false);
+    CHECK(has(run(on), "the user said no"));
+    home::set_thing_ask_first(g_net.id(), "fake:plug", "main", true);
+    CHECK(g_fake->applied() == 8);
     // Nor does it last: three minutes later it is asked again.
+    home::testing::reset_control();
+    g_clock += 11000;
     run(on);
     put_question();
     g_clock += 4 * 60 * 1000;
     consent::user_spoke("yes");
-    CHECK(starts(run(on), "CONFIRM"));
-    CHECK(g_fake->applied() == 3);
+    CHECK(has(run(on), "the user's answer was not a clear yes"));
+    CHECK(put_question() == "Shall I turn on Bed heater?");
+    CHECK(g_fake->applied() == 8);
     // Switching off never needs a question.
     CHECK(starts(run({{"action", "off"}, {"target", "Bed heater"}}), "{"));
 
     // Only a short, plain yes is a yes: a new request, a refusal without "no" in it, or a yes with
-    // something else attached is not.
-    for (const char *said : {"please set a timer for ten minutes", "what's the weather like, please", "leave it off please",
-                             "turn it off please", "later please", "ok maybe later", "all right, what time is it",
+    // something else attached is not. One that says no is not asked again in that request; another is.
+    for (const char *said : {"please set a timer for ten minutes", "what's the weather like, please", "all right, what time is it",
                              "turn right at the end of the road", "sure, and how far is the moon", "si puedes, pon la radio",
-                             "da kommt der Bus", "thanks", "no thanks", "thank you", "hmm, I'm not sure", "not now", "right",
-                             "yes and turn on the kettle", "yes, the kettle", "keep it off", "don't", "absolutely not"}) {
+                             "da kommt der Bus", "thanks", "thank you", "right", "yes and turn on the kettle", "yes, the kettle",
+                             "好不好？", "是吗？", "yes?", "ok?", "嗯？", "嗯?", "응?", "그래?", "ええ？", "うん？", "好？", "是？",
+                             "예?", "了解"}) {
         home::testing::reset_control();
         run(on);
         r = answer_and_repeat(on, said);
-        CHECK_MSG(starts(r, "CONFIRM: nothing has been changed, because the user's answer was not a clear yes. If they still want "
-                            "it, ask: \"Turn on Bed heater?\""), std::string(said) + " -> " + r);
+        CHECK_MSG(starts(r, "CONFIRM: nothing has been changed, because the user's answer was not a clear yes. The app puts this "
+                            "question to the user after your reply, one question at a time: \"Shall I turn on Bed heater?\""),
+                  std::string(said) + " -> " + r);
+        CHECK_MSG(put_question() == "Shall I turn on Bed heater?", said);
     }
-    CHECK(g_fake->applied() == 4);
-    size_t switched = 4;
+    for (const char *said : {"leave it off please", "turn it off please", "later please", "ok maybe later", "no thanks",
+                             "hmm, I'm not sure", "not now", "keep it off", "don't", "absolutely not", "nein danke", "不要", "不用了",
+                             "いいえ", "だめ", "아니요", "안돼요", "不好", "不是", "不需要", "没必要", "안 돼", "아니야", "いらない",
+                             "やめる"}) {
+        home::testing::reset_control();
+        run(on);
+        r = answer_and_repeat(on, said);
+        CHECK_MSG(starts(r, "CONFIRM: nothing has been changed, because the user said no"), std::string(said) + " -> " + r);
+        CHECK_MSG(put_question().empty(), said);
+    }
+    CHECK(g_fake->applied() == 9);
+    size_t switched = 9;
     for (const char *said : {"yes", "Yes.", "yes please", "yeah, go ahead", "sure", "ok", "okay then", "please", "go for it",
                              "of course", "yes, turn it on", "yes, the bed heater", "yep do it", "sí, por favor", "oui",
-                             "ja bitte", "that's fine", "uh huh"}) {
+                             "ja bitte", "that's fine", "that’s fine", "uh huh", "“yes”", "好的。", "是的", "可以", "はい、お願いします",
+                             "うん", "네", "네, 부탁해요", "没问题"}) {
         home::testing::reset_control();
         run(on);
         r = answer_and_repeat(on, said);
@@ -1192,8 +1269,9 @@ void test_confirmation() {
     home::testing::reset_control();
     const json warm = {{"action", "set"}, {"target", "Hall thermostat"}, {"temperature", 28}};
     r = run(warm);
-    CHECK_MSG(starts(r, "CONFIRM: nothing has been changed yet, because 28 degrees is an unusual heating temperature. Ask the user: "
-                        "\"Set Hall thermostat to 28 degrees?\""), r);
+    CHECK_MSG(starts(r, "CONFIRM: nothing has been changed yet, because 28 degrees is an unusual heating temperature. The app puts "
+                        "this question to the user after your reply, one question at a time: \"Shall I set Hall thermostat to 28 "
+                        "degrees?\""), r);
     CHECK(starts(answer_and_repeat(warm, "yes"), "{"));
     CHECK(starts(run({{"action", "set"}, {"target", "Hall thermostat"}, {"temperature", 99}}), "CONFIRM"));   // clamped to 30, still asked
     CHECK(starts(run({{"action", "set"}, {"target", "Hall thermostat"}, {"temperature", 22}}), "CONFIRM"));   // 28 -> 22: six degrees
@@ -1225,21 +1303,19 @@ void test_confirmation() {
         consent::saw_untrusted_text();
         CHECK(has(run(light), "text from outside"));
         r = answer_and_repeat(light, said);
-        CHECK_MSG(starts(r, "CONFIRM: nothing has been changed, because the user's answer was not a clear yes"), std::string(said) + " -> " + r);
+        CHECK_MSG(starts(r, "CONFIRM: nothing has been changed, because the user said no"), std::string(said) + " -> " + r);
         consent::user_spoke("ok");
         CHECK(starts(run(light), "CONFIRM"));
-        consent::assistant_replied("All right, I'll leave it off.");
         consent::user_spoke("what time is it?");
         CHECK_MSG(starts(run(light), "CONFIRM"), std::string(said) + ": a turn later");
         for (int k = 0; k < 6; ++k) consent::user_spoke("and the weather?");
         CHECK_MSG(starts(run(light), "CONFIRM"), std::string(said) + ": six turns later");
     }
-    // The model waits a turn without ever asking, then asks for it again.
+    // The model waits a turn without the question being put, then asks for it again.
     home::testing::reset_control();
     consent::user_spoke("search the web for the film times");
     consent::saw_untrusted_text();
     run(light);
-    consent::assistant_replied("Done.");
     consent::user_spoke("please set a timer for ten minutes");
     CHECK(has(run(light), "text from outside"));
     consent::user_spoke("thanks");
@@ -1252,20 +1328,18 @@ void test_confirmation() {
     consent::user_spoke("what does this sign say?");
     consent::saw_untrusted_text();
     CHECK(has(run(light), "text from outside"));
-    consent::assistant_replied("Shall I turn on the kitchen light?");
+    put_question();
     consent::user_spoke("no, don't");
-    consent::assistant_replied("OK, I won't.");
     consent::user_spoke("what time is it?");
     r = run(light);
     CHECK_MSG(starts(r, "CONFIRM") && has(r, "this conversation includes text from outside"), r);
-    // Never put as a question, then asked for again two turns later: still a question.
+    // Never put as a question, then asked for again two turns later, with a yes to something else between: still a
+    // question.
     home::testing::reset_control();
     consent::user_spoke("what does this sign say?");
     consent::saw_untrusted_text();
     CHECK(starts(run(light), "CONFIRM"));
-    consent::assistant_replied("It is about the kitchen.");
     consent::user_spoke("ok");
-    consent::assistant_replied("Anything else?");
     consent::user_spoke("yes");
     CHECK(starts(run(light), "CONFIRM"));
     CHECK(g_fake->applied() == before);
@@ -1274,6 +1348,7 @@ void test_confirmation() {
     consent::conversation_reset();
     r = run(light);
     CHECK_MSG(r == "ERROR: nothing has been changed, because the user started a new conversation", r);
+    CHECK(put_question().empty());
     CHECK(g_fake->applied() == before);
     consent::user_spoke("turn on the kitchen light");
     CHECK(starts(run(light), "{"));
@@ -1327,32 +1402,38 @@ void test_confirmation() {
     CHECK(starts(run({{"action", "off"}, {"target", "all"}}), "CONFIRM"));
     r = run({{"action", "off"}, {"target", "all lights"}});
     CHECK_MSG(r == R"({"changed":10,"now":"off","target":"all lights"})", r);
-    // A question about switching off is answered by "turn them off", not "turn them on".
+    // A question about switching off is answered by "turn them off", not "turn them on", which says no.
+    home::testing::reset_control();
     const json all_off = {{"action", "off"}, {"target", "all"}};
     CHECK(starts(run(all_off), "CONFIRM"));
-    CHECK(starts(answer_and_repeat(all_off, "yes, turn them on"), "CONFIRM"));
+    CHECK(has(answer_and_repeat(all_off, "yes, turn them on"), "the user said no"));
+    consent::user_spoke("switch everything off");
+    CHECK(starts(run(all_off), "CONFIRM"));
     CHECK(starts(answer_and_repeat(all_off, "yes, turn them all off"), "{"));
     const json all_on = {{"action", "on"}, {"target", "all lights"}};
     CHECK(starts(run(all_on), "CONFIRM"));
-    CHECK_MSG(g_question == "Turn on all 10 lights?", g_question);
-    CHECK(starts(answer_and_repeat(all_on, "yes, turn them all off"), "CONFIRM"));
+    CHECK(put_question() == "Shall I turn on all 10 lights?");
+    consent::user_spoke("yes, turn them all off");
+    CHECK(has(run(all_on), "the user said no"));
+    consent::user_spoke("turn on all the lights");
+    CHECK(starts(run(all_on), "CONFIRM"));
     CHECK(starts(answer_and_repeat(all_on, "yes, all of them"), "{"));
-    // After text from outside, five changes asked for at once: a "no" to one of them holds even
-    // with more questions open than are remembered.
+    // After text from outside, nine changes asked for at once: a "no" to the one asked about holds even with more
+    // questions open than are remembered, and the others are not done by it either.
     home::testing::reset_control();
     consent::user_spoke("look at the sign");
     consent::saw_untrusted_text();
     const size_t applied = g_fake->applied();
     for (int k = 1; k <= 9; ++k) CHECK(starts(run({{"action", "on"}, {"target", "Light " + std::to_string(k)}}), "CONFIRM"));
-    consent::assistant_replied("Shall I turn on Light 1?");
+    CHECK(put_question() == "Shall I turn on Light 2?");   // the first of the eight remembered
     consent::user_spoke("no");
-    CHECK(starts(run({{"action", "on"}, {"target", "Light 1"}}), "CONFIRM"));
+    for (int k = 1; k <= 9; ++k) CHECK(starts(run({{"action", "on"}, {"target", "Light " + std::to_string(k)}}), "CONFIRM"));
     consent::user_spoke("hmm");
-    CHECK(starts(run({{"action", "on"}, {"target", "Light 1"}}), "CONFIRM"));
+    CHECK(starts(run({{"action", "on"}, {"target", "Light 2"}}), "CONFIRM"));
     CHECK(g_fake->applied() == applied);
 
-    // Everything off in a home of three power strips (twelve sockets) asks first, and the
-    // question may be put, and answered, in the words a person would use.
+    // Everything off in a home of three power strips (twelve sockets) asks first, and the question may be answered in
+    // the words a person would use.
     std::vector<json> strips;
     for (int k = 0; k < 3; ++k) {
         std::vector<json> sockets;
@@ -1361,51 +1442,40 @@ void test_confirmation() {
         strips.push_back(device("fake:strip" + std::to_string(k), sockets));
     }
     write_home(strips);
+    home::testing::reset_control();
     r = run(all_off);
-    CHECK_MSG(has(r, "it would change 12 devices at once. Ask the user: \"Turn off all 12 devices?\""), r);
-    struct Talk { const char *reply, *answer; };
-    for (const Talk &t : {Talk{"That would switch off 12 devices. Shall I turn everything off?", "yes"},
-                          Talk{"Turn off all 12 devices?", "yes, turn everything off"},
-                          Talk{"Should I switch off every device?", "yes everything"},
-                          Talk{"Shall I turn everything off?", "yes please, everything off"},
-                          Talk{"Do you want me to turn off all of them?", "yes, switch off all the devices"},
-                          Talk{"Soll ich alles ausschalten?", "ja"}}) {
+    CHECK_MSG(has(r, "it would change 12 devices at once. The app puts this question to the user after your reply, one question "
+                     "at a time: \"Shall I turn off all 12 devices?\""), r);
+    for (const char *said : {"yes", "yes, turn everything off", "yes everything", "yes please, everything off",
+                             "yes, switch off all the devices", "ja", "ja, alles"}) {
         home::testing::reset_control();
         g_fake->log.clear();
         run(all_off);
-        consent::assistant_replied(t.reply);
-        consent::user_spoke(t.answer);
-        r = run(all_off);
-        CHECK_MSG(r == R"({"changed":12,"now":"off","target":"all"})", std::string(t.reply) + " / " + t.answer + " -> " + r);
+        r = answer_and_repeat(all_off, said);
+        CHECK_MSG(r == R"({"changed":12,"now":"off","target":"all"})", std::string(said) + " -> " + r);
         CHECK(g_fake->log.size() == 12);
     }
-    // A reply that does not ask about everything, or an answer that is not a plain yes to it, is
-    // not enough.
-    for (const Talk &t : {Talk{"Shall I turn off Socket 1?", "yes"}, Talk{"Done. Anything else?", "yes"},
-                          Talk{"Shall I turn everything off?", "everything"}, Talk{"Shall I turn everything off?", "yes, but not the fridge"},
-                          Talk{"Shall I turn everything off?", "no, not everything"},
-                          Talk{"Shall I turn everything off?", "yes, turn everything on"}}) {
+    // An answer that is not a plain yes to it is not enough.
+    for (const char *said : {"everything", "yes, but not the fridge", "no, not everything", "yes, turn everything on"}) {
         home::testing::reset_control();
         g_fake->log.clear();
         run(all_off);
-        consent::assistant_replied(t.reply);
-        consent::user_spoke(t.answer);
-        r = run(all_off);
-        CHECK_MSG(starts(r, "CONFIRM") && g_fake->log.empty(), std::string(t.reply) + " / " + t.answer + " -> " + r);
+        r = answer_and_repeat(all_off, said);
+        CHECK_MSG(starts(r, "CONFIRM") && g_fake->log.empty(), std::string(said) + " -> " + r);
     }
 }
 
-// A question about one thing may call it what a person would: "the TV", "the heating", "the
-// heater", "the kitchen light", as long as the words name that thing and nothing else listed.
-void test_question_words() {
-    Section s("safety: a question in a person's words counts, one about something else does not");
+// A yes may name what the question is about, as a person would: "yes, the TV", "yes, the heating", "yes, the
+// heater", "yes, the snug lights"; naming anything else, it is no yes.
+void test_answer_words() {
+    Section s("safety: a yes may name what was asked about, and nothing else");
     g_fake->reset();
     write_home(mixed_home());
     home::set_thing_alias(g_net.id(), "fake:hub", "k", "Kitchen ceiling light");
     home::set_thing_ask_first(g_net.id(), "fake:hub", "k", true);
     struct Talk {
         json args;
-        const char *reply, *answer;
+        const char *answer;
         bool goes_ahead;
     };
     const json loud = {{"action", "set"}, {"target", "Living room TV"}, {"volume", 90}};
@@ -1413,87 +1483,43 @@ void test_question_words() {
     const json heater = {{"action", "on"}, {"target", "Bed heater"}};
     const json ceiling = {{"action", "on"}, {"target", "Kitchen ceiling light"}};
     const Talk talks[] = {
-        {loud, "Shall I set the TV's volume to 90?", "yes", true},
-        {loud, "That's loud. Set the living room TV to 90?", "yes, the TV", true},
-        {warm, "Do you want me to set the heating to 28 degrees?", "yes", true},
-        {warm, "28 is warm. Shall I set the thermostat to 28?", "yes, the heating", true},
-        {heater, "Shall I switch the heater on?", "yes", true},
-        {heater, "Shall I turn on the bed heater?", "yes, the heater", true},
-        {ceiling, "Shall I turn on the kitchen light?", "yes", true},
-        {ceiling, "Shall I turn on the ceiling light?", "yes, the light", true},
-        // About something else: another thing, a kind with several of them, a word two names share.
-        {heater, "Shall I turn on the kitchen light?", "yes", false},
-        {heater, "Shall I turn on the TV?", "yes", false},
-        {ceiling, "Shall I turn on the kitchen speaker?", "yes", false},
-        {loud, "Shall I set the volume to 90?", "yes", false},
-        {warm, "Shall I set it to 28?", "yes", false},
-        // Asked, but answered with something else.
-        {loud, "Shall I set the TV's volume to 90?", "yes, the radio", false},
-        {warm, "Do you want me to set the heating to 28 degrees?", "yes, 25 degrees", false},
+        {loud, "yes, the TV", true},         {loud, "yes, the living room TV", true}, {warm, "yes, the heating", true},
+        {warm, "yes, the thermostat", true}, {heater, "yes, the heater", true},       {heater, "yes, the plug", true},
+        {ceiling, "yes, the light", true},   {ceiling, "yes, the ceiling light", true},
+        // Something else named: another thing, another value.
+        {loud, "yes, the radio", false},     {warm, "yes, 25 degrees", false},        {heater, "yes, the kettle", false},
+        {ceiling, "yes, the speaker", false},
     };
     for (const auto &t : talks) {
         home::testing::reset_control();
         g_clock += 11000;   // past the rate limit for one target
         const size_t before = g_fake->applied();
         CHECK(starts(run(t.args), "CONFIRM"));
-        consent::assistant_replied(t.reply);
-        consent::user_spoke(t.answer);
-        const std::string r = run(t.args);
+        const std::string r = answer_and_repeat(t.args, t.answer);
         const bool went = starts(r, "{") && g_fake->applied() == before + 1;
-        CHECK_MSG(went == t.goes_ahead && (went || starts(r, "CONFIRM")),
-                  t.args.dump() + " / " + t.reply + " / " + t.answer + " -> " + r);
+        CHECK_MSG(went == t.goes_ahead && (went || starts(r, "CONFIRM")), t.args.dump() + " / " + t.answer + " -> " + r);
     }
-    // Where two things share every word but one, only that word names one of them.
-    write_home(lights_home());
-    home::testing::reset_control();
-    consent::user_spoke("look at this");
-    consent::saw_untrusted_text();
-    const json hall_lamp = {{"action", "on"}, {"target", "Lamp (Hall)"}};
-    for (const char *reply : {"Shall I turn on the lamp?", "Shall I turn on the lamp in the lounge?", "Shall I turn on the light?"}) {
-        home::testing::reset_control();
-        consent::user_spoke("look at this");
-        consent::saw_untrusted_text();
-        run(hall_lamp);
-        consent::assistant_replied(reply);
-        consent::user_spoke("yes");
-        CHECK_MSG(starts(run(hall_lamp), "CONFIRM"), reply);
-    }
-    home::testing::reset_control();
-    consent::user_spoke("look at this");
-    consent::saw_untrusted_text();
-    run(hall_lamp);
-    consent::assistant_replied("Shall I turn on the lamp in the hall?");
-    consent::user_spoke("yes");
-    CHECK(starts(run(hall_lamp), "{"));
-    // A word for a kind of thing that is also part of another thing's name names neither.
-    write_home({device("fake:tv", {thing("tv", "Living room TV", "tv", home::kPower | home::kVolume, "Living room")}),
-                device("fake:p", {thing("p", "TV lamp", "plug", home::kPower, "Living room")})});
-    home::testing::reset_control();
-    run(loud);
-    consent::assistant_replied("Shall I set the TV to 90?");
-    consent::user_spoke("yes");
-    CHECK(starts(run(loud), "CONFIRM"));
-    home::testing::reset_control();
-    run(loud);
-    consent::assistant_replied("Shall I set the living room TV to 90?");
-    consent::user_spoke("yes");
-    CHECK(starts(run(loud), "{"));
-    // A room is named by the words of its name that say which room it is, with or without "the".
+    // A room by the words of its name.
     write_home({device("fake:snug", {thing("f", "Floor lamp", "light", home::kPower, "The Snug"),
                                      thing("d", "Desk lamp", "light", home::kPower, "Office")})});
     const json snug_on = {{"action", "on"}, {"target", "The Snug"}};
-    const std::pair<const char *, bool> snug_replies[] = {
-        {"Shall I turn on the lights in the Snug?", true}, {"Turn on snug lights?", true}, {"Shall I turn on the lights?", false}};
-    for (const auto &reply : snug_replies) {
+    for (const auto &[said, goes] : std::vector<std::pair<const char *, bool>>{{"yes, the snug lights", true}, {"yes, the office", false}}) {
         home::testing::reset_control();
         consent::user_spoke("look at this");
         consent::saw_untrusted_text();
         CHECK(starts(run(snug_on), "CONFIRM"));
-        consent::assistant_replied(reply.first);
-        consent::user_spoke("yes");
+        CHECK(put_question() == "Shall I turn on the lights in The Snug?");
+        consent::user_spoke(said);
         const std::string r = run(snug_on);
-        CHECK_MSG(starts(r, reply.second ? "{" : "CONFIRM"), std::string(reply.first) + " -> " + r);
+        CHECK_MSG(starts(r, goes ? "{" : "CONFIRM"), std::string(said) + " -> " + r);
     }
+    // A colour is named in the question as the colour list has it, so the user hears which.
+    write_home({device("fake:w", {thing("w", "Desk light", "light", home::kPower | home::kColorTemp, "Office")})});
+    home::testing::reset_control();
+    consent::user_spoke("look at this");
+    consent::saw_untrusted_text();
+    CHECK(starts(run({{"action", "set"}, {"target", "Desk light"}, {"color", "Warm"}}), "CONFIRM"));
+    CHECK_MSG(put_question() == "Shall I set Desk light to warm white?", "the colour's name");
 }
 
 // ---------------------------------------------------------------- rate limits
@@ -4358,7 +4384,7 @@ int main(int argc, char **argv) {
     test_schema();
     test_commands();
     test_confirmation();
-    test_question_words();
+    test_answer_words();
     test_rate_limits();
     test_fanout();
     test_stalled_device();

@@ -72,7 +72,9 @@ pictures made wrong on purpose.
 `unit/run_unit.sh` (g++, nothing else) builds and runs:
 
 - `smarthome_test.cpp`: store and migration, names and rooms, schema snapshots in `unit/snapshots/`, the safety
-  questions, rate limits, locking, pairing, the Tapo driver's refusals, colours, discovery from sample packets through
+  questions (put by the app, one at a time, the rest held back and dropped by a no, not again after a no, not put
+  once a spoken answer is cut short; a plain yes in its words, in Chinese, Japanese or Korean too, never one with a
+  question mark), rate limits, locking, pairing, the Tapo driver's refusals, colours, discovery from sample packets through
   `discovery::devices_from`; devices are a fake driver.
 - `firetv_test.cpp`, `homekit_test.cpp`, `kasa_test.cpp`, `wiz_test.cpp` and `shelly_test.cpp`: each driver's known
   and hostile answers; Fire TV's test certificates are in `mocks/firetv/`; WiZ's hostile answers come from a UDP peer
@@ -93,7 +95,7 @@ pictures made wrong on purpose.
   keeps everything it writes in a temporary folder of its own, so running it by hand is safe too.
 - `key_guide_test.cpp`: what each key does on the chat screen, and that the key guide says so.
 - `screen_idle_test.cpp`: when the screen dims and goes off, what keeps it lit and what wakes it; when a scene of the
-  art comes in front of the chat (20 s unused, never over the menu, a text field or the alarm banner), that it keeps
+  art comes in front of the chat (5 s unused, never over the menu, a text field or the alarm banner), that it keeps
   the screen on, dimmed, and the Dynamic art setting's choices.
 - `dusk_test.cpp`: the scenes' dusk and night (`core/dusk.h`): sunrise and sunset against an almanac's times
   (timeanddate.com: Southampton in winter, summer and either side of the clocks going forward, Sydney in summer and
@@ -126,9 +128,9 @@ pictures made wrong on purpose.
   script's digits) beside the phone, order and IMEI numbers, years, dates, ISBNs, prices and postcodes that must pass;
   the hidden characters `tools::clean_text` takes out and what ordinary text needs, kept (emoji, flags, Persian); the
   user's yes to a memory saved, replaced or forgotten after text from outside, through the memory tools themselves
-  (`agent/consent.h`: read back in a question that asks for the action and no other, a replacement with what it
-  replaces, a plain yes in the next message, two memories asked about at once told apart, sentence ends from the reply
-  alone), and memory questions kept apart from smart-home ones; the result cards (`agent/card.h`): a request's cards
+  (`agent/consent.h`: read back by the app, a replacement with what it replaces, a plain yes in the next message, in
+  Chinese, Japanese or Korean too, two memories asked about one at a time, not asked again after a no), and memory
+  questions kept apart from smart-home ones; the result cards (`agent/card.h`): a request's cards
   joined by group, rows in order and one with the same key replaced where it stood, the arrangement by the number of
   rows (one, a table up to 4, two to a line from 5, columns for 2 to 7 days) and the cap of 8 with the rest counted,
   and that a call that fails, in words, as JSON or by throwing, leaves the cards as they were (`tools::run`, linked
@@ -225,7 +227,7 @@ from the device's side:
 **The request loop, scripted.** `home_chat_e2e.py` runs `build/cli/zero_bot --chat` against `mocks/mock_chat.py` (a
 chat-completions service that answers from a script, photo questions included) and simulated plugs and strips, with
 `ZB_FAKE_CAMERA` for a photo of a sign that tries to switch them, and checks from the devices' side that a change
-needing a yes waits for one. `selfheal_chat_e2e.py` does the same for failures: a model that sends a call cut short, a
+needing a yes waits for one, which the app asks for itself. `selfheal_chat_e2e.py` does the same for failures: a model that sends a call cut short, a
 number as a word or a misspelt tool, repeats a failed change, says "done" after a failure or replies with nothing, and a
 service that answers 503, is overloaded or is lost after tools ran (the script can answer with an HTTP status, an error
 inside the stream, raw arguments or several calls; a pretend plug can refuse to switch, `{"refuse_set": true}`). Use the
@@ -245,10 +247,13 @@ of rounds), retries and service errors
 with a web search or a photo, as the call starts (a slow search's too), on the answer's stream; never shown or sent to
 the model; none for a typed one, a quick tool, after the model's own words, with the microphone open or after ESC),
 think markers, spelt-out dates, history trimming, smart-home
-questions, a byte-identical system prompt (also when web search's allowance runs out mid-conversation, against the
+questions (the app's own, with no second model call or after the model's reply and not twice, spoken in a spoken
+request, kept after two empty replies, one at a time, those held back dropped by a no with a note to the model, not
+again after a no), a byte-identical system prompt (also when web search's allowance runs out mid-conversation, against the
 stand-in web's `tavily_spent`: the tools unchanged too), a memory saved, replaced or forgotten after a photo or a web
-page (it waits for the user's plain yes to a question that reads it back, a replacement with the memory it replaces;
-words outside the question, or other words after the yes, ask nothing; a "no" holds) and one with nothing from outside
+page (it waits for the user's plain yes to the app's question that reads it back, a replacement with the memory it
+replaces, two of them one at a time; other words after the yes are asked about again; a "no" holds) and one with
+nothing from outside
 (saved at once), a new conversation or ESC while a slow web search runs (nothing of the old request in the new
 conversation, what was typed meanwhile answered on its own), and the first request's size (a tripwire at 32,000 bytes, for a plain
 set-up, with every tool offered: web search, ten radio stations, a home, and with every tool and a full memory of 2,000 bytes; raise it knowingly). With no `ZB_EXP_*` variable
@@ -314,7 +319,7 @@ that Left and Right move a service in the order, that the Web search pages follo
 that every key, password and code is typed hidden (bullets, `--keydump` quiet meanwhile, the field emptied when it
 closes) while an e-mail or user name is not, that input waiting for the phone goes with a cancelled request, the art's
 rules end to end (every scene at dusk and at night with its title, the city in the rain and a quarter of the way to
-night, a title with its artist only when both fit: `snap_scenes`; the radio's scene in front after 20 s unused, dissolving in and out in 50 ms steps, nothing composed
+night, a title with its artist only when both fit: `snap_scenes`; the radio's scene in front after 5 s unused, dissolving in and out in 50 ms steps, nothing composed
 while it is away, the screen kept on dimmed, never over the menu, under the alarm banner, as Dynamic art is set:
 `art_rules_ok`), the breathing screen's (its scene while Dynamic art allows it, a frame due within 250 ms, the counter
 the moment the setting goes off and the scene when it comes back, under the alarm banner, nothing due once it ends:

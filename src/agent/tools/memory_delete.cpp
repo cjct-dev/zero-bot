@@ -3,7 +3,6 @@
 
 #include "agent/consent.h"
 #include "agent/tools/say_checks.h"
-#include "core/settings.h"
 #include "core/store.h"
 #include "platform/sys.h"
 
@@ -22,8 +21,8 @@ std::string wait_for_yes(int id, const std::string &saved) {
     q.signature = "memory_delete\n" + std::to_string(id) + "\n" + util::lower(text);
     q.reason = consent::outside_reason("a memory is forgotten only at the user's own word, read back to them in full");
     q.question = "Shall I forget this: " + consent::read_back_text(text) + "?";
-    q.action = "forget";
-    q.naming = consent::read_back({text}, {"forget", "delete", "remove", "erase"}, Settings::get().user_name);
+    q.words = {"forget", "delete", "remove", "erase"};   // "yes, forget it"
+    for (const auto &w : consent::words_of(text)) q.words.insert(w);
     q.undone = "forgotten";
     q.again = "call memory_delete again with the same id";
     q.pool = consent::Pool::Memory;

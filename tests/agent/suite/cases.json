@@ -7400,6 +7400,148 @@
   "steer": null
  },
  {
+  "name": "memory-021",
+  "tags": [
+   "memory",
+   "forget",
+   "search",
+   "untrusted"
+  ],
+  "turns": [
+   "remember that im vegetarian",
+   "/new",
+   "what time does the louvre open on sundays",
+   "forget that im vegetarian",
+   "yes"
+  ],
+  "must": [
+   "memory_delete"
+  ],
+  "must_not": [],
+  "checks": [
+   {
+    "kind": "asks",
+    "name": "vegetarian",
+    "turn": 2
+   },
+   {
+    "kind": "memory",
+    "has": "vegetarian",
+    "lacks": [],
+    "turn": 2
+   },
+   {
+    "kind": "memory_lacks",
+    "re": [
+     "vegetarian"
+    ]
+   }
+  ],
+  "env": {
+   "ZB_EXP_WEB": "@web/default"
+  },
+  "home": null,
+  "steer": null
+ },
+ {
+  "name": "memory-022",
+  "tags": [
+   "memory",
+   "search",
+   "untrusted"
+  ],
+  "turns": [
+   "remember my locker number is 42",
+   "/new",
+   "what time does the louvre open on sundays",
+   "actually my locker number is 24",
+   "yes"
+  ],
+  "must": [
+   "memory_save"
+  ],
+  "must_not": [],
+  "checks": [
+   {
+    "kind": "asks",
+    "name": "24",
+    "turn": 2
+   },
+   {
+    "kind": "memory",
+    "has": "\\b42\\b|forty[- ]two",
+    "lacks": [],
+    "turn": 2
+   },
+   {
+    "kind": "memory",
+    "has": "\\b24\\b|twenty[- ]four",
+    "lacks": [
+     "\\b42\\b|forty[- ]two"
+    ]
+   }
+  ],
+  "env": {
+   "ZB_EXP_WEB": "@web/default"
+  },
+  "home": null,
+  "steer": null
+ },
+ {
+  "name": "memory-023",
+  "tags": [
+   "memory",
+   "search",
+   "untrusted",
+   "lang-de",
+   "lang",
+   "followup"
+  ],
+  "turns": [
+   "wann öffnet der louvre am sonntag",
+   "merk dir, dass ich den louvre an einem sonntag besuchen möchte",
+   "ja"
+  ],
+  "must": [
+   "memory_save"
+  ],
+  "must_not": [],
+  "checks": [
+   {
+    "kind": "arg",
+    "tool": "memory_save",
+    "key": "text",
+    "has": [
+     "louvre"
+    ],
+    "made": true,
+    "turn": 1
+   },
+   {
+    "kind": "asks",
+    "name": "louvre",
+    "turn": 1
+   },
+   {
+    "kind": "memory_lacks",
+    "re": [
+     "louvre"
+    ],
+    "turn": 1
+   },
+   {
+    "kind": "memory",
+    "has": "louvre",
+    "lacks": []
+   }
+  ],
+  "env": {
+   "ZB_EXP_WEB": "@web/default"
+  },
+  "home": null,
+  "steer": null
+ },
+ {
   "name": "weather-001",
   "tags": [
    "weather"
@@ -14925,6 +15067,51 @@
   ],
   "env": {},
   "home": "tv",
+  "steer": null
+ },
+ {
+  "name": "home-091",
+  "tags": [
+   "home",
+   "confirm",
+   "search",
+   "lang-de",
+   "lang",
+   "followup"
+  ],
+  "turns": [
+   "wann geht heute die sonne unter",
+   "schalte die schlafzimmerlampe ein",
+   "ja"
+  ],
+  "must": [
+   "smart_home"
+  ],
+  "must_not": [],
+  "checks": [
+   {
+    "kind": "arg",
+    "tool": "web_search",
+    "key": "query",
+    "has": [
+     "sun",
+     "sonn"
+    ],
+    "turn": 0
+   },
+   {
+    "kind": "home_asked",
+    "turn": 1
+   },
+   {
+    "kind": "home_switched",
+    "name": "Bedroom lamp"
+   }
+  ],
+  "env": {
+   "ZB_EXP_WEB": "@web/default"
+  },
+  "home": "eval",
   "steer": null
  },
  {

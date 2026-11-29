@@ -27,7 +27,7 @@ inline bool failed(const std::string &text, nlohmann::json *decoded = nullptr) {
 }
 
 // Whether a result waits for the user's yes ("CONFIRM: ..."): nothing was done, and nothing failed; the
-// model has a question to put to the user first.
+// app puts a question to the user first (agent/consent.h).
 inline bool awaits_yes(const std::string &text) { return text.compare(0, 7, "CONFIRM") == 0; }
 
 // A failure's words without the "ERROR: " in front, to quote or show; any other text unchanged.

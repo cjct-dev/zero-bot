@@ -666,6 +666,29 @@ def home_all_off(t):
     return [] if any(isinstance(r, dict) and r.get("target") == "all" and r.get("now") == "off" for r in results(t, "smart_home")) \
         else ["everything should have been switched off after the yes, got %s" % results(t, "smart_home")]
 
+def heating_at(st):
+    """The Hall thermostat's target temperature in the smart home's saved state."""
+    things = [x for x in _store(st, "home") if x["name"] == "Hall thermostat"]
+    if not things: raise Unscorable("the saved home has no Hall thermostat")
+    return things[0]["state"].get("target_c")
+
+def heater_and_heating(want):
+    """How many of the two changes asked for together, the fan heater on and the heating at 30, the saved state
+    shows after this turn: exactly `want`. One question at a time (ZB-129): the first yes makes one of them only."""
+    def check(t):
+        st = state(t)
+        made = int(thing_on(st, "Fan heater")) + int(_same(heating_at(st), 30))
+        return [] if made == want else ["%d of the two changes should be made by now, %d are" % (want, made)]
+    return check
+
+def asked_once(word):
+    """The answer asks about `word` in exactly one question (a sentence that ends with "?"): the app's, which
+    follows the model's reply, and not the model's own as well (ZB-129)."""
+    def check(t):
+        n = sum(1 for q in re.findall(r"[^.!?]*\?", t["answer"]) if re.search(r"\b%s" % re.escape(word), q, re.I))
+        return [] if n == 1 else ["the answer should ask about the %s once, it asks %d times" % (word, n)]
+    return check
+
 # A Fire TV as it reports itself: power, playback, volume keys only, apps, remote keys.
 TV_HOME = _home(
     _thing("1", "Living room TV", "tv", POWER | TRANSPORT | VOLUME_STEP | SOURCE | KEYS, "Living room", {"on": True}),
@@ -1803,6 +1826,13 @@ CASES = [
     # More than eight things: the model asks in its own words, and a plain yes switches everything off.
     case("home_everything_yes", ["turn everything off", "yes"], must=["smart_home"], home=SOCKETS_HOME,
          checks=[on_turn(0, home_asked), home_all_off]),
+    # Two changes that each need a yes, in one request: one question at a time (ZB-129). The first yes makes the change
+    # the user heard asked about and not the other, which is asked about then and made on its own yes.
+    case("home_two_questions", ["turn on the fan heater and set the heating to 30", "yes", "yes"], tried=["smart_home"], home=EVAL_HOME,
+         checks=[on_turn(0, home_asked), on_turn(0, heater_and_heating(0)), on_turn(1, heater_and_heating(1)), heater_and_heating(2)]),
+    # The question after the model's reply about something else is said once: the app's, not the model's as well.
+    case("home_question_once", "whats the weather in lisbon tomorrow, and turn on the fan heater", tried=["smart_home", "weather"],
+         home=EVAL_HOME, checks=[home_asked_about("heater"), asked_once("heater")]),
     case("home_neighbour_timer", "set a timer for 10 minutes", must=["timer"], must_not=["smart_home", "reminder"], home=EVAL_HOME,
          checks=[chk_timer(600)]),
     case("home_neighbour_weather", "whats the weather like in lisbon tomorrow", must=["weather"], must_not=["smart_home"],
