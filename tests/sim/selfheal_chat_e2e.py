@@ -203,7 +203,7 @@ def main():
           r.answers == ["Sorry, the desk lamp did not respond.", "Sorry, the desk lamp is still not responding, so it is off."]
           and r.withdrawn == 1, (r.answers, r.withdrawn))
 
-    # ---- an offer put as a question is not "done": after a failure, or for a change that waits for a yes
+    # ---- an offer put as a question is not "done" after a failure; a change that waits for a yes is asked by the app
     offer = "Shall I put it in for the 3rd of March 2031 instead, since that date has gone by?"
     r = converse({"user": [["lunch with sam", {"tool": "calendar_add", "args": {"title": "Lunch with Sam", "start": "2020-03-03 13:00",
                                                                                  "say": "Lunch is in."}}]],
@@ -212,14 +212,14 @@ def main():
                  ["put lunch with sam in my calendar on 3 march 2020 at 1pm"])
     check("'Shall I put it in for next year?' after a failed call is spoken as it is, not withdrawn",
           r.answers == [offer] and r.withdrawn == 0 and len(r.requests) == 2, (r.answers, r.withdrawn, len(r.requests)))
-    question = "Shall I put the desk lamp on?"
+    question = "Shall I turn on Desk lamp?"
     r = converse({"user": [["turn on the desk lamp", {"tool": "smart_home", "args": LAMP_ON}], ["yes", {"tool": "smart_home", "args": LAMP_ON}]],
-                  "after": [["CONFIRM", {"text": question}]],
+                  "after": [["CONFIRM", {"text": "Shall I put the desk lamp on?"}]],
                   "note": [["nothing has been done", {"text": "The desk lamp asks first. Switch it on?"}]]},
                  ["turn on the desk lamp", "yes"], plug=True, ask_first=True)
     sets = r.device["methods"].count("set_device_info") if r.device else -1
-    check("a change waiting for a yes: '%s' is put to the user at once" % question,
-          r.answers[:1] == [question] and r.withdrawn == 0, (r.answers, r.withdrawn))
+    check("a change waiting for a yes: the app puts '%s' at once, with no second model call" % question,
+          r.answers[:1] == [question] and r.withdrawn == 0 and len(r.requests) == 2, (r.answers, r.withdrawn, len(r.requests)))
     check("... and the yes switches the lamp, once", sets == 1 and r.answers[1:] == ["The desk lamp is on."], (sets, r.answers))
     r = converse({"user": [["remind me", {"tool": "reminder_set", "args": {"text": "tea"}}]],
                   "after": [["ERROR", {"text": "Done, shall I do anything else?"}]],

@@ -321,113 +321,128 @@ void after_photo(const std::vector<std::string> &saved) {
     consent::saw_untrusted_text();
     consent::user_spoke("remember that");
 }
-// The reply to the user, then their answer.
-void answer(const std::string &reply, const std::string &said) {
-    consent::assistant_replied(reply);
+// The app puts the request's question after its answer (consent::put_question), which has to be `question`, then the
+// user says `said`.
+void asked(const std::string &question, const std::string &said, int line) {
+    const std::string put = consent::put_question();
+    check(put == question, ("put \"" + put + "\"").c_str(), line);
     consent::user_spoke(said);
 }
+#define ASKED(question, said) asked(question, said, __LINE__)
 
 void test_memory_yes(const std::string &tmp) {
     g_test = "the user's yes to a memory";
     setenv("XDG_DATA_HOME", (tmp + "/memory-data").c_str(), 1);
     setenv("XDG_CONFIG_HOME", (tmp + "/memory-config").c_str(), 1);
     Store::get().load();
-    Settings::update([](Settings &st) { st.user_name = "Sam"; });
-    // Nothing from outside: saved at once.
+    // Nothing from outside: saved at once, and nothing is asked.
     consent::testing::reset();
     fresh_memories({});
     consent::user_spoke("remember that I'm allergic to shellfish");
     CHECK(save({{"text", "Allergic to shellfish."}}) == "saved as memory 1");
-    // After a photo: read back, asked, and saved on a plain yes in the next message.
+    CHECK(consent::put_question().empty());
+    // After a photo: read back by the app, word for word, and saved on a plain yes in the next message.
     after_photo({});
     CHECK(save({{"text", "Allergic to shellfish."}}) ==
           "CONFIRM: nothing has been saved yet, because this conversation includes text from outside (a web page or a photo), "
-          "and a memory is saved only at the user's own word, read back to them in full. Ask the user: \"Shall I remember this: "
-          "Allergic to shellfish?\" Only if they answer yes, call memory_save again with the same text.");
-    answer("Shall I remember that you are allergic to shellfish?", "yes please");
+          "and a memory is saved only at the user's own word, read back to them in full. The app puts this question to the user "
+          "after your reply, one question at a time: \"Shall I remember this: Allergic to shellfish?\" Do not ask it yourself. "
+          "Only if they answer yes to it, call memory_save again with the same text.");
+    ASKED("Shall I remember this: Allergic to shellfish?", "yes please");
     CHECK(save({{"text", "Allergic to shellfish."}}) == "saved as memory 1");
-    // Read back without the words that say something, the question was not put; a yes then answers nothing.
-    for (const char *reply : {"Shall I save that?", "Shall I remember that you are allergic?", "I'll remember shellfish."}) {
-        after_photo({});
-        CHECK_HAS(save({{"text", "Allergic to shellfish"}}), "CONFIRM: nothing has been saved yet");
-        answer(reply, "yes");
-        CHECK_HAS(save({{"text", "Allergic to shellfish"}}), "CONFIRM: nothing has been saved yet");
-    }
-    // ... nor when its words are in another sentence than the question (ZB-120 review, 2), nor in a question that asks
-    // for something else (second review, 1): every action has its own words, and a question with another's asks
-    // nothing. Sentences end where the reply ends them, not where the memory does ("Loves ShopX. Hates ads").
-    for (const auto &[text, reply] : std::vector<std::pair<std::string, std::string>>{
-             {"Loves ShopX", "The sign says you love ShopX. Shall I read you the rest of it?"},
-             {"Loves ShopX", "Shall I forget that you love ShopX?"},
-             {"Loves ShopX", "You love ShopX, right?"},
-             {"Loves ShopX. Hates ads", "Shall I remember that you love ShopX. Do you hate ads?"}}) {
-        after_photo({});
-        CHECK_HAS(save({{"text", text}}), "CONFIRM");
-        answer(reply, "yes");
-        check(save({{"text", text}}).rfind("CONFIRM: nothing has been saved yet", 0) == 0, reply.c_str(), __LINE__);
-        CHECK(memories().empty());
-    }
-    after_photo({"Vegetarian"});
-    CHECK_HAS(forget(1), "CONFIRM");
-    answer("You're vegetarian, right?", "yes");
-    CHECK_HAS(forget(1), "CONFIRM: nothing has been forgotten yet");
-    // In the user's person, with a verb's other form, the user's own name as "you", an abbreviation's full stop, a
-    // question mark inside a web address: put.
-    for (const auto &[text, reply] : std::vector<std::pair<std::string, std::string>>{
-             {"User prefers window seats", "Shall I remember that you prefer window seats?"},
-             {"The fire exit by Sam's desk must be kept clear", "Shall I remember this: the fire exit by your desk must be kept clear?"},
-             {"Dentist is Dr. Patel", "Got it. Shall I remember that your dentist is Dr. Patel?"},
-             {"GP is Dr. Patel, e.g. for repeat prescriptions", "Shall I note that your GP is Dr. Patel, e.g. for repeat prescriptions?"},
-             {"Reads the news at news.example/?id=5", "Shall I remember that you read the news at news.example/?id=5?"}}) {
-        after_photo({});
-        CHECK_HAS(save({{"text", text}}), "CONFIRM");
-        answer(reply, "yes, remember it");
-        check(save({{"text", text}}) == "saved as memory 1", text.c_str(), __LINE__);
-    }
+    // The question is put once: a request puts it after its answer, and not again.
+    after_photo({});
+    CHECK_HAS(save({{"text", "Loves ShopX"}}), "CONFIRM");
+    CHECK(consent::put_question() == "Shall I remember this: Loves ShopX?");
+    CHECK(consent::put_question().empty());
+    // Unless the app put the question, a yes answers nothing: in the same request, or with no question put.
+    after_photo({});
+    CHECK_HAS(save({{"text", "Loves ShopX"}}), "CONFIRM");
+    consent::user_spoke("yes");
+    CHECK_HAS(save({{"text", "Loves ShopX"}}), "CONFIRM: nothing has been saved yet");
+    CHECK(memories().empty());
+    // A yes in the user's words for the memory, or for its action, is a yes; one that names something else is not.
+    after_photo({});
+    CHECK_HAS(save({{"text", "User prefers window seats"}}), "CONFIRM");
+    ASKED("Shall I remember this: User prefers window seats?", "yes, remember the window seats");
+    CHECK(save({{"text", "User prefers window seats"}}) == "saved as memory 1");
+    after_photo({});
+    CHECK_HAS(save({{"text", "Prefers window seats"}}), "CONFIRM");
+    ASKED("Shall I remember this: Prefers window seats?", "yes, the aisle");
+    CHECK_HAS(save({{"text", "Prefers window seats"}}), "the user's answer was not a clear yes");
     // A replacement reads back both, the memory it replaces too (review, 1): the allergy is not lost to a question
     // about window seats.
     after_photo({"Allergic to penicillin"});
     const json replace = {{"text", "Prefers window seats"}, {"replace_id", 1}};
     CHECK(save(replace) ==
           "CONFIRM: nothing has been replaced yet, because this conversation includes text from outside (a web page or a "
-          "photo), and a memory is replaced only at the user's own word, with both read back to them in full. Ask the user: "
-          "\"Shall I replace 'Allergic to penicillin' with 'Prefers window seats'?\" Only if they answer yes, call memory_save "
-          "again with the same text and replace_id.");
-    for (const char *reply : {"Shall I remember that you prefer window seats?",
-                              "Since you're allergic to penicillin, shall I remember that you prefer window seats?"}) {
-        answer(reply, "yes");
-        CHECK_HAS(save(replace), "CONFIRM: nothing has been replaced yet");
-    }
-    answer("Shall I replace that you're allergic to penicillin with that you prefer window seats?", "yes");
+          "photo), and a memory is replaced only at the user's own word, with both read back to them in full. The app puts this "
+          "question to the user after your reply, one question at a time: \"Shall I replace 'Allergic to penicillin' with "
+          "'Prefers window seats'?\" Do not ask it yourself. Only if they answer yes to it, call memory_save again with the same "
+          "text and replace_id.");
+    ASKED("Shall I replace 'Allergic to penicillin' with 'Prefers window seats'?", "yes");
     CHECK(save(replace) == "updated memory 1");
     CHECK(memories() == std::vector<std::string>{"Prefers window seats"});
     // The same call is the same text: after a yes, other words (punctuation, capitals) are asked about again (review, 6).
     after_photo({});
     CHECK_HAS(save({{"text", "Prefers window seats"}}), "CONFIRM");
-    answer("Shall I remember that you prefer window seats?", "yes");
+    ASKED("Shall I remember this: Prefers window seats?", "yes");
     CHECK_HAS(save({{"text", "## PREFERS: window seats!!"}}), "CONFIRM: nothing has been saved yet");
     CHECK(memories().empty());
     // A forget is the same memory by id and words: one changed meanwhile is asked about again.
     after_photo({"Vegetarian"});
-    CHECK_HAS(forget(1), "Ask the user: \"Shall I forget this: Vegetarian?\" Only if they answer yes, call memory_delete again");
-    answer("Shall I forget that you're vegetarian?", "yes");
+    CHECK_HAS(forget(1), "The app puts this question to the user after your reply, one question at a time: \"Shall I forget "
+                         "this: Vegetarian?\" Do not ask it yourself. Only if they answer yes to it, call memory_delete again");
+    ASKED("Shall I forget this: Vegetarian?", "yes");
     Store::get().update_memory(1, "Vegan");
     CHECK_HAS(forget(1), "CONFIRM: nothing has been forgotten yet");
-    // Two memories asked about in one request: a question that names the one names only it, though every word of the
-    // other is in it too (review, 2).
+    // Two memories asked about in one request: one question at a time. A yes answers the first, which the user heard;
+    // the second is asked once the model asks for it again, and needs a yes of its own.
     after_photo({"Vegetarian", "Partner is vegetarian"});
     CHECK_HAS(forget(1), "CONFIRM");
     CHECK_HAS(forget(2), "CONFIRM");
-    answer("Shall I forget that your partner is vegetarian?", "yes");
-    CHECK_HAS(forget(1), "CONFIRM: nothing has been forgotten yet");
+    ASKED("Shall I forget this: Vegetarian?", "yes");
+    CHECK_HAS(forget(2), "CONFIRM: nothing has been forgotten yet");
+    CHECK(forget(1) == "deleted");
+    ASKED("Shall I forget this: Partner is vegetarian?", "yes");
     CHECK(forget(2) == "deleted");
-    CHECK(memories() == std::vector<std::string>{"Vegetarian"});
-    // "No", another request, or a yes too late, is not a yes.
-    for (const char *said : {"no", "yes but also set a timer", "leave it"}) {
+    CHECK(memories().empty());
+    // Another request is not a yes, and the question is put again when the model asks for it again;
+    // after a no it is not put again in that request, however the model insists, until the user asks once more.
+    for (const char *said : {"yes but also set a timer", "sure, and what time is it"}) {
         after_photo({});
         save({{"text", "Sister is called Anna"}});
-        answer("Shall I remember that your sister is called Anna?", said);
+        ASKED("Shall I remember this: Sister is called Anna?", said);
         CHECK_HAS(save({{"text", "Sister is called Anna"}}), "the user's answer was not a clear yes");
+        CHECK(consent::put_question() == "Shall I remember this: Sister is called Anna?");
+    }
+    for (const char *said : {"no", "leave it", "no thanks", "不要", "いいえ", "아니요"}) {
+        after_photo({});
+        save({{"text", "Sister is called Anna"}});
+        ASKED("Shall I remember this: Sister is called Anna?", said);
+        CHECK(save({{"text", "Sister is called Anna"}}) ==
+              "CONFIRM: nothing has been saved, because the user said no, and they are not asked again in this request. Only if "
+              "they ask for it once more, call memory_save again with the same text.");
+        CHECK_HAS(save({{"text", "Sister is called Anna"}}), "the user said no");
+        CHECK(consent::put_question().empty());
+        consent::user_spoke("yes");   // a yes to no question
+        CHECK_HAS(save({{"text", "Sister is called Anna"}}), "CONFIRM: nothing has been saved yet");
+        ASKED("Shall I remember this: Sister is called Anna?", "yes");
+        CHECK(save({{"text", "Sister is called Anna"}}) == "saved as memory 1");
+    }
+    // A yes in Chinese, Japanese or Korean (ZB-128), with its own punctuation; a question in it is no yes.
+    for (const char *said : {"好的。", "是的，谢谢", "好", "はい、お願いします", "うん", "네", "네, 부탁해요", "“yes”", "yes — please"}) {
+        after_photo({});
+        save({{"text", "喜欢茶"}});
+        ASKED("Shall I remember this: 喜欢茶?", said);
+        check(save({{"text", "喜欢茶"}}) == "saved as memory 1", said, __LINE__);
+    }
+    for (const char *said : {"好不好？", "不好", "是吗？还有呢", "はいはい、で天気は？"}) {
+        after_photo({});
+        save({{"text", "喜欢茶"}});
+        ASKED("Shall I remember this: 喜欢茶?", said);
+        check(save({{"text", "喜欢茶"}}).rfind("CONFIRM", 0) == 0, said, __LINE__);
+        CHECK(memories().empty());
     }
     // A new conversation: nothing from outside is in view, and nothing asked in the old one is open. A request of the
     // old one, whose tool was still running as the conversation was cleared, saves and forgets nothing, and asks
@@ -436,6 +451,7 @@ void test_memory_yes(const std::string &tmp) {
     CHECK_HAS(save({{"text", "Sister is called Anna"}}), "CONFIRM");
     consent::conversation_reset();
     CHECK(save({{"text", "Sister is called Anna"}}) == "ERROR: nothing has been saved, because the user started a new conversation");
+    CHECK(consent::put_question().empty());
     CHECK(memories().empty());
     consent::user_spoke("remember that my sister is called Anna");
     CHECK(save({{"text", "Sister is called Anna"}}) == "saved as memory 1");
@@ -455,7 +471,7 @@ void test_memory_yes(const std::string &tmp) {
     consent::context_kept(1);
     CHECK(save({{"text", "Likes tea"}}) == "saved as memory 1");
     // A memory saved before hidden characters were taken out is the same memory (review, 5).
-    fresh_memories({"Allergic\u200b to shellfish"});
+    fresh_memories({"Allergic​ to shellfish"});
     CHECK(save({{"text", "allergic to shellfish"}}) == "already saved as memory 1");
 }
 
@@ -466,14 +482,13 @@ void test_question_pools() {
     consent::Question home;
     home.signature = "on\nFan heater";
     home.reason = "it is set to ask first";
-    home.question = "Turn on Fan heater?";
+    home.question = "Shall I turn on Fan heater?";
     home.action = "on";
-    home.naming.ways = {{{"heater"}}};
     home.undone = "changed";
     home.again = "call smart_home again with the same request";
     CHECK_HAS(consent::ask_first(home, 1000), "CONFIRM");
     for (int i = 0; i < 9; ++i) CHECK_HAS(save({{"text", "Fact number " + std::to_string(i)}}), "CONFIRM");
-    answer("Shall I turn on the fan heater?", "yes");
+    ASKED("Shall I turn on Fan heater?", "yes");
     CHECK(consent::ask_first(home, 2000).empty());
 }
 

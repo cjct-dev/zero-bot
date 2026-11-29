@@ -709,7 +709,8 @@ void Agent::Turn::release_held(Round &r) {
 // The round's tool calls, run in order and their results put in the conversation. A call that failed
 // in this request is not made again unchanged, none is made while the user is talking, and once they
 // have said more the rest are not made (not_made). When every call worked and came with its own
-// confirmation ("say"), that is spoken without another model call; otherwise the model is called again.
+// confirmation ("say"), or waits for the user's yes, the confirmations and the question the app puts
+// (consent::put_question) are spoken without another model call; otherwise the model is called again.
 Agent::Turn::Then Agent::Turn::run_tools(Round &r) {
     json calls = json::array();
     for (auto &c : r.res.tool_calls)
@@ -722,6 +723,7 @@ Agent::Turn::Then Agent::Turn::run_tools(Round &r) {
     }
     std::string confirm;
     bool all_confirmed = true;
+    bool asks = false;        // a call waits for the user's yes
     bool said_more = false;   // the user said more while the calls were made: the rest are not made
     for (size_t i = 0; i < r.res.tool_calls.size(); ++i) {
         const llm::ToolCall &c = r.res.tool_calls[i];
@@ -768,7 +770,8 @@ Agent::Turn::Then Agent::Turn::run_tools(Round &r) {
             req_.any_ok = true;
         }
         const std::string say = a_.cancel_ ? "" : tools::confirmation(c.name, c.args, result);
-        if (say.empty()) all_confirmed = false;
+        asks = asks || result::awaits_yes(result);
+        if (say.empty() && !result::awaits_yes(result)) all_confirmed = false;
         else if (confirm.find(say) == std::string::npos) confirm += (confirm.empty() ? "" : " ") + say;
         if (!say.empty() && req_.done_said.find(say) == std::string::npos) req_.done_said += say + " ";
         a_.keep({{"role", "tool"}, {"tool_call_id", c.id}, {"content", result}}, conversation_);
@@ -778,9 +781,12 @@ Agent::Turn::Then Agent::Turn::run_tools(Round &r) {
     // Anything said meanwhile steers the next step, so the model has to look again.
     if (steer_in() > 0 || a_.cancel_ || !all_confirmed) return Then::Next;
 
-    // Every call succeeded and came with its own confirmation: speak that now rather than
-    // spending another model call on it.
-    deliver(confirm);
+    // Every call succeeded and came with its own confirmation, or waits for a yes whose question the app
+    // puts: say that now rather than spending another model call on it. When there is no question to put
+    // (the user said no to it), the model says what was left undone.
+    const std::string question = asks ? consent::put_question() : "";
+    if (asks && question.empty()) return Then::Next;
+    deliver(confirm.empty() || question.empty() ? confirm + question : confirm + " " + question);
     return next_request();
 }
 
@@ -796,16 +802,26 @@ void Agent::Turn::not_made(const llm::ToolCall &c) {
     a_.keep({{"role", "tool"}, {"tool_call_id", c.id}, {"content", result}}, conversation_);
 }
 
-// The model's final answer for this request: the rest of it spoken, kept in the conversation, and
-// reported to the smart-home layer, which may be waiting on a question it puts.
+// The model's final answer for this request: the rest of it spoken, then the question a change or a memory
+// waits on, which the app puts itself, word for word (consent::put_question; not twice when the model said it
+// already), and the whole kept in the conversation.
 Agent::Turn::Then Agent::Turn::finish_answer(Round &r) {
     const std::string rest = r.chunker.flush();
     if (!util::trim(rest).empty()) to_speech(rest);
-    a_.keep({{"role", "assistant"}, {"content", r.res.content}}, conversation_);
-    consent::assistant_replied(r.res.content);   // it may put the question a change or a memory waits on
-    a_.last_answer_ = r.res.content;
-    if (r.began && a_.ev_.answer_end) a_.ev_.answer_end(r.res.content, false);
-    if (r.res.content.empty() && a_.ev_.error) a_.ev_.error("The model returned an empty answer.");
+    std::string answer = r.res.content;
+    if (const std::string question = consent::put_question(); !question.empty() && answer.find(question) == std::string::npos) {
+        const std::string added = util::trim(answer).empty() ? question : " " + question;
+        if (!r.began && a_.ev_.answer_begin) a_.ev_.answer_begin();
+        r.began = true;
+        if (a_.ev_.answer_delta) a_.ev_.answer_delta(added);
+        answering();
+        to_speech(question);
+        answer += added;
+    }
+    a_.keep({{"role", "assistant"}, {"content", answer}}, conversation_);
+    a_.last_answer_ = answer;
+    if (r.began && a_.ev_.answer_end) a_.ev_.answer_end(answer, false);
+    if (answer.empty() && a_.ev_.error) a_.ev_.error("The model returned an empty answer.");
     return next_request();
 }
 
@@ -919,12 +935,10 @@ void Agent::Turn::to_speech(const std::string &sentence) {
     req_.said = true;
 }
 
-// An answer made here rather than by the model (a confirmation, an apology): shown, spoken as the
-// model's would be, kept in the conversation and reported to the smart-home layer like the model's own.
-// A confirmation is the model's "say", and may put the question a smart-home change waits on.
+// An answer made here rather than by the model (a confirmation, a question the app puts, an apology):
+// shown, spoken as the model's would be, and kept in the conversation like the model's own.
 void Agent::Turn::deliver(const std::string &text) {
     a_.keep({{"role", "assistant"}, {"content", text}}, conversation_);
-    consent::assistant_replied(text);
     a_.last_answer_ = text;
     if (a_.ev_.answer_begin) a_.ev_.answer_begin();
     if (a_.ev_.answer_delta) a_.ev_.answer_delta(text);

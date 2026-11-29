@@ -64,7 +64,7 @@ const char *const kLastRound = "You have used many tool calls. Answer now with w
 
 // Tried in this order:
 // - "Done" after tool calls that all failed or wait for the user's yes: nothing was done, and the user
-//   must hear what went wrong, or the question, instead.
+//   must hear what went wrong, or the question (which the app puts after the reply), instead.
 // - "Done, it's in your calendar" with no tool call behind it: the model must either do the thing or
 //   admit it cannot.
 // - "I don't have Dad's birthday saved", said without looking: the calendar may well have it. Tried on
@@ -73,7 +73,7 @@ const Claim kClaims[3] = {
     {"claims_done", Claim::NothingWorked, true, claims_done,
      "nothing has been done: every tool call for this request failed or is waiting for the "
      "user's answer (see the ERROR and CONFIRM results above), and the user has not heard that reply. "
-     "Tell them plainly what did not work, or put to them the question a CONFIRM result gives."},
+     "Tell them plainly what did not work; the app puts the question a CONFIRM result gives to them after your reply."},
     {"claims_action", Claim::NoTool, true, claims_action,
      "no tool has been called for this request, so nothing has actually been done and the "
      "user has not heard that reply. If they asked for something a tool does, call that tool now. "

@@ -64,14 +64,13 @@ std::map<std::string, std::unique_ptr<std::mutex>> g_locks;
 std::mutex g_rate_mtx;           // guards g_rate
 RateLimiter g_rate;
 
-// ---------------------------------------------------------------- how a question names what it is about
-// The rest of the rule of the user's yes (when a change goes ahead, what counts as a yes) is the one every
-// action that waits for a yes shares: agent/consent.h.
-using consent::Naming;
+// ---------------------------------------------------------------- what an answer may name
+// The rest of the rule of the user's yes (when a change goes ahead, what counts as a yes, the question the app
+// puts) is the one every action that waits for a yes shares: agent/consent.h.
 using consent::words_of;
 
-// Words a question or an answer uses for a group, or for a kind of thing ("the TV", "the
-// heating"), in English and the languages consent.cpp's yes words cover.
+// Words an answer uses for a group, or for a kind of thing ("the TV", "the heating"), in English and the
+// languages consent.cpp's yes words cover.
 const std::set<std::string> kAllWords = {"all", "every", "everything", "alle", "alles", "tout", "tous", "toutes", "todo",
                                          "todos", "todas", "tutto", "tutti", "tutte", "allemaal"};
 const std::set<std::string> kLightWords = {"light", "lights", "lamp", "lamps", "licht", "lichter", "lampe", "lampen",
@@ -80,9 +79,6 @@ const std::set<std::string> kSpeakerWords = {"speaker", "speakers", "lautspreche
                                              "altavoces", "altoparlante", "altoparlanti", "luidspreker", "luidsprekers"};
 const std::set<std::string> kDeviceWords = {"device", "devices", "thing", "things", "geräte", "appareils", "dispositivos",
                                             "dispositivi", "apparaten"};
-// Words of a name that say nothing about which thing it is.
-const std::set<std::string> kNotNaming = {"the", "a", "an", "of", "and", "in", "on", "off", "at", "to", "my", "our", "your",
-                                          "for", "with", "by", "room", "s"};
 
 std::set<std::string> kind_words(const std::string &type) {
     if (type == "light") return kLightWords;
@@ -98,79 +94,24 @@ std::set<std::string> kind_words(const std::string &type) {
     return {};
 }
 
-bool is_number(const std::string &w) {
-    return !w.empty() && std::all_of(w.begin(), w.end(), [](char c) { return c >= '0' && c <= '9'; });
-}
-
-// The words of a name that say which thing or room it is ("snug" of "The Snug"); all of them when
-// none does.
-std::vector<std::string> naming_words(const std::vector<std::string> &name) {
-    std::vector<std::string> out;
-    for (const auto &w : name)
-        if (!kNotNaming.count(w)) out.push_back(w);
-    return out.empty() ? name : out;
-}
-
-// How the question about a change to `r` may name it. A thing is named by every word of its
-// name, or by one word that names nothing else listed: a word of its name no other thing's name
-// has ("the heater" for "Fan heater"), or the word for its kind when it is the only one of that
-// kind ("the TV", "the heating"). A room by every word of its name ("the snug lights" for The
-// Snug); a group by a word for all and, for the lights or speakers, a word for those.
-Naming naming_of(const std::vector<Item> &items, const Resolved &r, const std::vector<const Thing *> &changed) {
-    Naming n;
-    auto every_word = [](const std::vector<std::string> &words) {
-        std::vector<std::set<std::string>> way;
-        for (const auto &w : words) way.push_back({w});
-        return way;
-    };
-    for (const Thing *t : changed)
-        for (const auto &w : kind_words(t->type)) n.words.insert(w);
+// What a yes to the question about a change to `r` may name besides agreeing ("yes, the heater", "yes, all the
+// lights"): every word of the thing's or the room's name, the words for the kinds of thing it changes, and a
+// group's words.
+std::set<std::string> answer_words(const Resolved &r, const std::vector<const Thing *> &changed) {
+    std::set<std::string> words;
+    auto add = [&](const std::set<std::string> &more) { words.insert(more.begin(), more.end()); };
+    for (const Thing *t : changed) add(kind_words(t->type));
     switch (r.scope) {
-        case Scope::Thing: {
-            const Item *me = r.members[0];
-            const std::vector<std::string> name = words_of(me->label);
-            const std::vector<std::string> naming = naming_words(name);
-            n.ways.push_back(every_word(naming));
-            std::set<std::string> elsewhere;   // every word of the other names listed
-            bool alone = true;                 // the only one of its kind
-            for (const auto &i : items) {
-                if (&i == me) continue;
-                for (const auto &w : words_of(i.label)) elsewhere.insert(w);
-                alone = alone && i.thing.type != me->thing.type;
-            }
-            std::set<std::string> own;   // never a number ("Socket 2") or a word like "the" or "on"
-            for (const auto &w : naming)
-                if (!elsewhere.count(w) && !is_number(w) && !kNotNaming.count(w)) own.insert(w);
-            if (alone)
-                for (const auto &w : kind_words(me->thing.type))
-                    if (!elsewhere.count(w)) own.insert(w);
-            if (!own.empty()) n.ways.push_back({own});
-            for (const auto &w : name) n.words.insert(w);
-            break;
-        }
+        case Scope::Thing:
         case Scope::Room:
-            n.ways.push_back(every_word(naming_words(words_of(r.label))));
-            for (const auto &w : words_of(r.label)) n.words.insert(w);
+            for (const auto &w : words_of(r.label)) words.insert(w);
             break;
-        case Scope::AllLights:
-            n.ways.push_back({kAllWords, kLightWords});
-            n.words.insert(kAllWords.begin(), kAllWords.end());
-            n.words.insert(kLightWords.begin(), kLightWords.end());
-            break;
-        case Scope::AllSpeakers:
-            n.ways.push_back({kAllWords, kSpeakerWords});
-            n.words.insert(kAllWords.begin(), kAllWords.end());
-            n.words.insert(kSpeakerWords.begin(), kSpeakerWords.end());
-            break;
-        case Scope::Everything:
-            n.ways.push_back({kAllWords});
-            n.words.insert(kAllWords.begin(), kAllWords.end());
-            n.words.insert(kDeviceWords.begin(), kDeviceWords.end());
-            break;
-        default:
-            break;
+        case Scope::AllLights: add(kAllWords); add(kLightWords); break;
+        case Scope::AllSpeakers: add(kAllWords); add(kSpeakerWords); break;
+        case Scope::Everything: add(kAllWords); add(kDeviceWords); break;
+        default: break;
     }
-    return n;
+    return words;
 }
 
 // ---------------------------------------------------------------- changes
@@ -1023,8 +964,8 @@ std::string execute(const Command &cmd, bool dry_run) {
     std::vector<const Thing *> to_change;
     for (const auto &s : steps) to_change.push_back(&s.item->thing);
     const std::string confirm = consent::ask_first({signature(action, r.label, steps), needs_yes(r, base, steps),
-                                                    capitalised(describe(action, target_phrase(r, steps), base)) + "?", action,
-                                                    naming_of(items, r, to_change), "changed",
+                                                    "Shall I " + describe(action, target_phrase(r, steps), base) + "?", action,
+                                                    answer_words(r, to_change), "changed",
                                                     "call smart_home again with the same request"},
                                                    now_ms());
     if (!confirm.empty()) return confirm;

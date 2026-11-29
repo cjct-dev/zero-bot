@@ -137,7 +137,7 @@ std::string today(const Settings &s) {
     if (home::available())
         p += "- Home devices: this network has smart-home devices you can control with smart_home. Requests like "
              "'turn on the bed heater' or 'is the lamp on' mean that tool. When it answers CONFIRM, nothing has "
-             "happened yet: ask the user its question and wait for their answer.\n";
+             "happened yet: the app asks the user its question; wait for their answer.\n";
     p += std::string("- Web search: ") +
          (search::configured(s) ? "available\n"
                                 : "not set up, so you cannot look anything up. Say so when it matters, and say that "

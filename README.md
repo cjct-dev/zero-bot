@@ -557,10 +557,10 @@ Other families are added one driver at a time.
    say (*Called*), a *Room* (guessed from the name where it starts with one, such as "Bedroom
    lamp"), whether the *Assistant may use it*, and *Ask before switching on*. That last one is on
    by default for a plug whose name suggests heat (heater, kettle, iron, …), and is switched on
-   when you give a plug such a name under *Called*: the assistant then
-   asks "Turn on Bed heater?" and switches it only if your very next words are a plain yes ("yes",
-   "go ahead", "yes please"). Anything else, including a new request or "leave it off", counts as
-   no. Turn it off for something you use every day. A device a scan finds again in another way
+   when you give a plug such a name under *Called*: Zero Bot then
+   asks "Shall I turn on Bed heater?" and switches it only if your very next words are a plain yes
+   ("yes", "go ahead", "yes please", "好的", "はい", "네"). Anything else, including a new request or
+   "leave it off", counts as no. Turn it off for something you use every day. A device a scan finds again in another way
    after it was set up here the first way (a Kasa plug once set up here as a HomeKit accessory) is
    added as a second entry that the assistant does not use until you turn *Assistant may use it*
    on for it, so that what you set for the first entry is not bypassed through the second. (One
@@ -572,8 +572,11 @@ heating above 25 or below 10 °C, at a volume above 70, and when several blinds 
 makes at most 12 changes a minute. Once it has read a web page or looked at a photo, it asks
 before every change for as long as that is part of the conversation (start a new conversation,
 **del** twice, to end it), so a sign or a page cannot switch anything, and your "no" holds. The
-question can be put and answered in everyday words ("Shall I turn everything off?", "yes, the
-heater"). These rules are enforced by the app, not left to the model.
+question is always put by Zero Bot itself, in English and word for word, after the assistant's reply,
+so you hear exactly what a yes will do; two such changes in one request are asked one after the other,
+and after a no the same question is not asked again until you ask for it once more. The answer can
+be in everyday words ("yes, the heater", "yes, turn everything off"). These rules are enforced by
+the app, not left to the model.
 
 Saved devices belong to the network they were found on (its name together with the router's
 hardware address). On any other network, and always while the device is online through your
@@ -597,9 +600,10 @@ devices, with or without this app.
   removed for it. Characters that show as nothing (zero-width and direction marks, Unicode tag
   characters) are taken out before one is saved; emoji, flags and scripts that need joiners are kept
   as they are. Once the assistant has read a web page or looked at a photo, it saves, replaces or
-  forgets a memory only after reading it back to you (a replacement together with the memory it
-  replaces) and hearing a plain yes, for as long as that is part of the conversation, so that a sign or
-  a page cannot plant anything in what it remembers.
+  forgets a memory only after Zero Bot has read it back to you, as it will be kept ("Shall I remember
+  this: Allergic to shellfish?"; a replacement together with the memory it replaces), and heard a plain
+  yes, for as long as that is part of the conversation, so that a sign or a page cannot plant anything
+  in what it remembers.
 - Payment card numbers, IBANs, UK National Insurance numbers and US Social Security numbers are never
   sent in a web search or kept as a memory: the assistant says what kind of number it found (never the
   number) and leaves it out.
