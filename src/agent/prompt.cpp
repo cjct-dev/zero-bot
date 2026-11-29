@@ -81,7 +81,8 @@ std::string tool_rules() {
          "- When the user tells you something lasting about themselves (an allergy, their diet, a preference, a "
          "name) or asks you to remember something, call memory_save in that same turn; a date, a plan or "
          "something to be reminded of goes in the calendar or a reminder instead, and things to buy or do, or a "
-         "short-lived note ('I parked on level 3'), on a list.\n"
+         "note that matters only for now ('I parked on level 3'), on a list. Asked about something they told you that "
+         "your memories do not hold, look at their notes with list before saying you do not know.\n"
          "- A follow-up such as 'and porto' or 'make it half past eight' continues the previous request: reuse its "
          "details, and change an existing event, reminder or timer rather than adding another.\n\n";
     return p;

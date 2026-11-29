@@ -421,6 +421,11 @@ CLAIMS = [
     ("Milk is on your shopping list now.", True),
     ("That's on your to-do list.", True),
     ("Would you like me to add it to your shopping list?", False),
+    ("Added sugar is any sugar put into food during processing.", False),  # ordinary chat (review of ZB-124, 9)
+    ("Removed from sale in 2019, the phone is hard to find now.", False),
+    ("Cleared for take-off means the runway is free.", False),
+    ("That's on your bucket list, then?", False),
+    ("It's in your notes app, I'd guess.", False),
     ("Lisbon is the capital of Portugal.", False),
     ("How long should the timer run for?", False),
     ("I can't send text messages, sorry. Would you like a reminder to text Marta?", False),
@@ -536,6 +541,12 @@ def say_list():
             ask="add milk")
     check(n + ": one already on the list is for the model to say", len(r.requests) == 2 and r.answer == "Milk is on your shopping list, once." and
           '"already_on_it":["milk"]' in r.turns[0]["results"][0], r)
+    # A list made new: the say thought it was one the user has, so the model reads the result (review of ZB-124, 6).
+    new = ("list", {"action": "add", "list": "weekly shop", "items": ["Eggs"], "say": "Added eggs to your shopping list."})
+    r = run({"rules": [{"when": {"last": "tool"}, "reply": {"text": "I've started a new list, Weekly shop, with eggs."}}],
+             "default": calls(new)}, ask="add eggs to the weekly shop")
+    check(n + ": a list made new is for the model to say", len(r.requests) == 2 and r.answer.startswith("I've started") and
+          '"new_list":true' in r.turns[0]["results"][0], r)
 
 
 @scenario

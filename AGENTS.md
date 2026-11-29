@@ -330,17 +330,23 @@ Things in that loop that exist for a reason; do not remove them without re-runni
   kind and never the number (`tools::sensitive_number`, `src/agent/tools/sensitive.h`, which says what
   counts and why phone, order and IMEI numbers, years, dates, ISBNs, prices and postcodes do not).
 - **Lists** (ZB-124, `tools/list.cpp`): shopping, to-do, notes and any list the user names, read only when asked
-  for, never in the prompt; memory is for lasting facts about the user however they are said, a list for things to
-  buy or do and short-lived notes, said once in the prompt and in each tool's description. What the user calls a
-  list is matched in code (filler words out, the three lists there from the start under their other names, else a
-  list whose name holds every word said, as singular or plural), so the schema and description stay byte for byte
-  whatever lists exist. An item with no list named goes on the shopping list; show and remove with none named look
-  at every list; clear needs a name; a remove whose say claims something new is refused as a cancel's is
-  (`claims_new`). Items are kept as memories are (`clean_text`, `sensitive_number`), with sizes: 300 bytes an item,
-  100 items a list, 20 lists, 16,000 bytes in all; a result reads out at most 1,500 bytes of items and counts the
-  rest. An item added while text from outside is in view (`consent::outside_in_view`) is marked, and reading it back
-  to the model calls `consent::saw_untrusted_text()`, so a page's planted item steers nothing later without the
-  user's yes.
+  for, never in the prompt; memory is for what stays true about the user however it is said (a locker number: the
+  owner's call), a list for things to buy or do and notes that matter only for now, said once in the prompt and in
+  each tool's description; asked about something they told it that memory does not hold, the model looks at the
+  notes before saying it does not know (the prompt). What the user calls a list is matched in code (filler words
+  out, the three lists there from the start under their other names, else a list whose name holds every word said,
+  as singular or plural), so the schema and description stay byte for byte whatever lists exist. An item with no
+  list named goes on the shopping list; show and remove with none named look at every list, and such a remove takes
+  off only the item whose words are the words said (a looser hit is asked about); clear needs a name. A result the
+  say could not foresee (a list made new, a clear by part of a name, an item taken off that is not quite the one
+  said, one already there) is left to the model; a remove whose say claims something new is refused as a cancel's is
+  (`claims_new`, with the list's own words "corrected", "replaced", "swapped"). Items are kept as memories are
+  (`clean_text`, `sensitive_number`, a new list's name too), with sizes: 300 bytes an item, 100 items a list and a
+  call, 20 lists, 16,000 bytes in all; a result reads out at most 1,500 bytes of items and counts the rest. An item
+  added, or a list made, while text from outside is in view (`consent::outside_in_view`, true for a request of a
+  cleared conversation too) is marked, and any result that reads it back (shown, taken off, unclear, a list named:
+  `read_out`, `name_of`) calls `consent::saw_untrusted_text()`, so a page's planted words steer nothing later
+  without the user's yes.
 - **Context notes** (`Agent::add_context`): something the user saw or heard without the model
   taking part (a timer's alarm, a reminder that went off) rides along with their next message,
   within ten minutes, so that "give it five more minutes" means something to the model.

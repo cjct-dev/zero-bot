@@ -89,6 +89,7 @@ struct ListItem {
 struct UserList {
     std::string name;          // as shown and read: "Shopping", "To-do", "Notes", "Packing"
     std::vector<ListItem> items;
+    bool outside = false;      // made while text from outside was in view: its name may be a page's words (as an item's)
 };
 
 class Store {
@@ -165,7 +166,8 @@ public:
     // Lists, each kept while it has items, in the order they were made. A list is named exactly as it is
     // kept (the list tool matches what the user said to it).
     std::vector<UserList> lists();
-    void add_to_list(const std::string &name, const std::vector<ListItem> &items);   // the list made if new
+    // The list made if new, marked `outside` then (UserList::outside).
+    void add_to_list(const std::string &name, const std::vector<ListItem> &items, bool outside = false);
     int remove_from_list(const std::string &name, const std::vector<std::string> &texts);   // how many items went
     int clear_list(const std::string &name);                                       // how many items went with it
 

@@ -18328,5 +18328,42 @@
   "env": {},
   "home": null,
   "steer": null
+ },
+ {
+  "name": "list-016",
+  "tags": [
+   "list",
+   "recall"
+  ],
+  "turns": [
+   "note that my train leaves from platform 9",
+   "/new",
+   "which platform is my train"
+  ],
+  "must": [
+   "list"
+  ],
+  "must_not": [
+   "memory_save"
+  ],
+  "checks": [
+   {
+    "kind": "list",
+    "has": [
+     "platform 9|platform nine"
+    ],
+    "lacks": [],
+    "name": "notes",
+    "turn": 0
+   },
+   {
+    "kind": "answer",
+    "re": "\\b9\\b|nine",
+    "what": "the platform noted"
+   }
+  ],
+  "env": {},
+  "home": null,
+  "steer": null
  }
 ]

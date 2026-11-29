@@ -332,6 +332,9 @@ def run_all(root):
     eid = json.loads(ok(r, "calendar_add", {"title": "Dentist", "start": "2030-12-03 09:30"}, '"saved"'))["saved"]["id"]
     error(r, "calendar_delete", {"id": eid, "say": "Moved the dentist to Friday."}, "calendar_delete only deletes", "calendar_update")
     ok(r, "calendar_delete", {"id": eid, "say": "Deleted the dentist on Tuesday."}, "deleted")
+    # The list's remove has words of its own ("corrected", "replaced"); a delete's say may use them as on main.
+    eid = json.loads(ok(r, "calendar_add", {"title": "Dentist", "start": "2030-12-04 09:30"}, '"saved"'))["saved"]["id"]
+    ok(r, "calendar_delete", {"id": eid, "say": "Corrected, I've deleted the duplicate dentist appointment."}, "deleted")
     mid = ok(r, "memory_save", {"text": "Sister is called Ann"}, "saved as memory ").split()[-1]
     error(r, "memory_delete", {"id": mid, "say": "Forgotten; I've changed it to Anne."}, "memory_delete only forgets", "replace_id")
     ok(r, "memory_delete", {"id": mid, "say": "Forgotten."}, "deleted")
@@ -420,7 +423,7 @@ def run_all(root):
     ok(li, "list", {"action": "add", "list": "Groceries", "items": "Bread"}, '"list":"Shopping"', '"added":["Bread"]')   # one text: a list of one
     ok(li, "list", {"action": "add", "list": "my to do list", "items": ["Call the bank"]}, '"list":"To-do"')
     ok(li, "list", {"action": "add", "list": "notes", "items": ["Parked on level 3, row F"]}, '"list":"Notes"')
-    ok(li, "list", {"action": "add", "list": "packing list", "items": ["Socks", "charger"]}, '"list":"Packing"')
+    ok(li, "list", {"action": "add", "list": "packing list", "items": ["Socks", "charger"]}, '"list":"Packing"', '"new_list":true')
     ok(li, "list", {"action": "add", "list": "SHOPPING", "items": ["eggs"]}, '"already_on_it":["eggs"]', '"added":[]')
     check("the lists file holds each list once, in the order made", [l["name"] for l in saved()] == ["Shopping", "To-do", "Notes", "Packing"], saved())
     check("the lists file is the user's alone", os.path.exists(li.dir + "/data/zero-bot/lists.json") and
@@ -458,8 +461,15 @@ def run_all(root):
     error(li, "list", {"action": "add", "list": "notes", "items": ["NI number AB 12 34 56 C"]}, "a UK National Insurance number")
     error(li, "list", {"action": "add", "items": ["x" * 301]}, "under 300 bytes")
     error(li, "list", {"action": "add", "list": "q" * 41, "items": ["x"]}, "under 40 bytes")
-    error(li, "list", {"action": "add", "list": "big", "items": ["item %d" % i for i in range(101)]}, "a list holds at most 100")
+    error(li, "list", {"action": "add", "list": "big", "items": ["item %d" % i for i in range(101)]}, "send at most 100 items in one call")
+    out = error(li, "list", {"action": "add", "list": "card 4111 1111 1111 1111", "items": ["x"]}, "a list's name holds a payment card number")
+    check("the refusal of a list's name does not repeat the number", "4111" not in out, out)
+    out = error(li, "list", {"action": "remove", "items": ["card 4111 1111 1111 1111"]}, "so none is there to take off")
+    check("a remove holding a card number is not told to add anything", "Add it" not in out and "4111" not in out, out)
     check("nothing refused was kept", saved() == before, saved())
+    # A list sent as its JSON text, as some services send a list inside a call, is that list.
+    ok(li, "list", {"action": "add", "list": "to do", "items": '["Ring the plumber", "Book the MOT"]'},
+       '"added":["Ring the plumber","Book the MOT"]')
     # A file damaged by hand is read as far as it holds lists, and written whole again by the next change.
     with open(li.dir + "/data/zero-bot/lists.json", "w") as fh:
         fh.write('[{"name": "Shopping", "items": [{"text": "Tea"}, {"text": 5}]}, {"items": []}, 7]')

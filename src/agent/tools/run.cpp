@@ -30,7 +30,7 @@ std::string sent_text(const json &v) {
 // no sent as "true", "yes" or 1 is taken as meant, an enum value in other capitals becomes the
 // listed one, and empty text for a number counts as not given; other text for a number must be one
 // as a whole (util::to_number: "20 minutes" is not 20). A list of text may be one text alone, which
-// the tool reads as a list of one. Ranges, dates and which names exist stay
+// the tool reads as a list of one, or the list's JSON as text. Ranges, dates and which names exist stay
 // with each tool. Returns "" when the arguments may go to the tool; `unknown` collects names the
 // schema does not have.
 std::string check_args(const json &props, json &args, std::vector<std::string> &unknown) {
@@ -74,8 +74,13 @@ std::string check_args(const json &props, json &args, std::vector<std::string> &
             else if (s == "true" || s == "yes" || s == "on" || s == "1") v = true;
             else if (s == "false" || s == "no" || s == "off" || s == "0") v = false;
             else return key + " must be true or false, not " + sent_text(v);
-        } else if (type == "array") {   // a list of text; one text alone is taken as a list of one by the tool
-            if (v.is_string()) continue;
+        } else if (type == "array") {   // a list of text (common.h's A); one text alone the tool takes as a list of one
+            if (v.is_string()) {   // a list sent as its JSON text, as some services send a list inside a call, is that list
+                const json inner = util::parse_untrusted_json(v.get<std::string>());
+                auto text = [](const json &e) { return e.is_string() || e.is_number(); };
+                if (inner.is_array() && std::all_of(inner.begin(), inner.end(), text)) v = inner;
+                continue;
+            }
             if (!v.is_array()) return key + " must be a list of text, not " + sent_text(v);
             for (const json &e : v)
                 if (!e.is_string() && !e.is_number()) return key + " must be a list of text; one entry is " + sent_text(e);

@@ -37,7 +37,9 @@ json S(const std::string &desc);
 json N(const std::string &desc);
 json B(const std::string &desc);
 json E(const std::string &desc, std::vector<std::string> values);
-json A(const std::string &desc);   // a list of text
+// A list of text: the only kind of list a schema has. The runner checks each entry as text (a number is taken as its
+// digits), whatever "items" says, so a list of anything else needs a check of its own there.
+json A(const std::string &desc);
 
 // The tool takes "say" (tools.h): `note` is added to the parameter's description, and `when`, if given,
 // picks the calls that worked which are confirmed with it. The parameter itself is added by the registry.

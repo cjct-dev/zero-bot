@@ -19,11 +19,13 @@ bool action_claimed(const std::string &text) {
     static const std::regex re(
         "\\b(i'?ve|i have|i just|i) (now |just |already )?(added|saved|set|scheduled|put|noted|cancell?ed|deleted|removed|"
         "moved|sent|booked|turned|changed|updated|switched|stopped|started|reserved|ordered|called|texted|messaged)\\b"
-        "|\\b(is|it'?s|that'?s) (now |already )?(on|in|added to|saved (in|to)) your (calendar|diary|memory|notes|([\\w-]+ )?list)"
+        "|\\b(is|it'?s|that'?s) (now |already )?(on|in|added to|saved (in|to)) your (calendar|diary|memory"
+        "|(shopping|to-?do|to do|packing) list)"
         "|\\b(timer|reminder|alarm|event|message|text|volume|brightness) (is|has been|was) (now |already )?"
         "(set|saved|added|cancell?ed|sent|scheduled|deleted|turned|changed)"
         "|\\bnow playing\\b|\\bi'?ll (remember|keep that in mind|remind you)|\\bi will (remember|remind you)"
-        "|^\\W*(done|all set|all done|got it|noted|saved|sorted|sent|added|removed|cleared)\\b"
+        "|^\\W*(done|all set|all done|got it|noted|saved|sorted|sent)\\b"
+        "|^\\W*(added\\b[^.!?]{0,40}\\bto|(removed|took)\\b[^.!?]{0,40}\\b(from|off)|cleared) (your|the) ([\\w-]+ )?list\\b"
         "|^\\W*(listo|hecho|fertig|erledigt|fait|c'est fait|feito|pronto|fatto)\\b"
         "|\\b(he|ich habe|j'ai|ho) [^.!?]{0,40}(añadido|guardado|puesto|programado|gestellt|gespeichert|eingetragen|"
         "hinzugefügt|ajouté|enregistré|programmé|réglé|aggiunto|salvato|impostato)",

@@ -28,6 +28,7 @@ static std::vector<UserList> read_lists(const std::string &path) {
     for (auto &j : util::load_json(path, json::array())) {
         UserList l;
         l.name = jget(j, "name", std::string());
+        l.outside = jget(j, "outside", false);
         for (auto &i : jget(j, "items", json::array())) {
             ListItem item;
             item.text = jget(i, "text", std::string());
@@ -138,7 +139,9 @@ void Store::save_lists() {
             if (i.outside) j["outside"] = true;
             items.push_back(j);
         }
-        arr.push_back({{"name", l.name}, {"items", items}});
+        json list = {{"name", l.name}, {"items", items}};
+        if (l.outside) list["outside"] = true;
+        arr.push_back(list);
     }
     queue("lists.json", std::move(arr));
 }
@@ -633,12 +636,12 @@ std::vector<UserList> Store::lists() {
     return lists_;
 }
 
-void Store::add_to_list(const std::string &name, const std::vector<ListItem> &items) {
+void Store::add_to_list(const std::string &name, const std::vector<ListItem> &items, bool outside) {
     if (items.empty()) return;
     WriteAfter write(*this);
     std::lock_guard<std::mutex> lk(mtx_);
     auto it = std::find_if(lists_.begin(), lists_.end(), [&](const UserList &l) { return l.name == name; });
-    if (it == lists_.end()) it = lists_.insert(lists_.end(), UserList{name, {}});
+    if (it == lists_.end()) it = lists_.insert(lists_.end(), UserList{name, {}, outside});
     it->items.insert(it->items.end(), items.begin(), items.end());
     save_lists();
 }
