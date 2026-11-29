@@ -1,6 +1,7 @@
 #include "ui/card_view.h"
 
 #include <algorithm>
+#include <optional>
 #include <string>
 
 #include "ui/theme.h"
@@ -59,14 +60,15 @@ int32_t width_of(const std::string &s, const lv_font_t *f) {
 
 enum class Align { Left, Right, Centre };
 
-// One line of text with its middle at `cy`: starting at x (Left), ending at x (Right) or centred on it. With `room`,
-// text wider than that is cut with dots: a name or a line of words, never a figure.
+// One line of text with its middle at `cy`: starting at x (Left), ending at x (Right) or centred on it. With a `room`
+// (none: no limit), text wider than that is cut with dots, to nothing where there is no room: a name or a line of
+// words, never a figure.
 lv_obj_t *put(lv_obj_t *card, const std::string &s, const lv_font_t *f, uint32_t col, int32_t x, int32_t cy,
-              Align a = Align::Left, int32_t room = 0) {
+              Align a = Align::Left, std::optional<int32_t> room = std::nullopt) {
     lv_obj_t *l = label(card, s.c_str(), f, col);
     int32_t w = width_of(s, f);
-    if (room > 0 && w > room) {
-        w = room;
+    if (room && w > *room) {
+        w = std::max<int32_t>(*room, 1);
         lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
         lv_obj_set_size(l, w, lv_font_get_line_height(f));
     }
@@ -144,15 +146,16 @@ lv_obj_t *table(lv_obj_t *parent, const card::Card &c, int32_t width) {
         change_w = std::max(change_w, width_of(change(r, false), body()));
     }
     const int32_t unit_x = right - change_w - 8 - unit_w;
-    const int32_t value_r = unit_w ? unit_x - 3 : unit_x;
-    const int32_t name_x = kLeft + label_w + 8, name_room = value_r - value_w - 8 - name_x;
+    const int32_t value_r = unit_w ? unit_x - 3 : unit_x, value_l = value_r - value_w;
+    label_w = std::min(label_w, value_l - 8 - kLeft);   // a label longer than its room is cut, the figures never
+    const int32_t name_x = kLeft + label_w + 8, name_room = value_l - 8 - name_x;
     lv_obj_t *card = frame(parent, width, kHeadH + kRowH * static_cast<int32_t>(n) + 3);
     heading(card, c, right);
     for (size_t i = 0; i < n; ++i) {
         const card::Row &r = c.rows[i];
         const int32_t cy = kHeadH + 7 + kRowH * static_cast<int32_t>(i);
-        put(card, r.label, bold(), kText, kLeft, cy);
-        if (name_room > 0) put(card, r.name, small(), kDim, name_x, cy, Align::Left, name_room);
+        put(card, r.label, bold(), kText, kLeft, cy, Align::Left, label_w);
+        put(card, r.name, small(), kDim, name_x, cy, Align::Left, name_room);
         put(card, r.value, body(), kText, value_r, cy, Align::Right);
         if (!r.unit.empty()) put(card, r.unit, small(), kFaint, unit_x, cy + 1);
         put(card, change(r, false), body(), tone_color(r.tone), right, cy, Align::Right);
@@ -184,12 +187,9 @@ lv_obj_t *pairs(lv_obj_t *parent, const card::Card &c, int32_t width) {
     return card;
 }
 
-// A forecast: the weather now on a line (its picture, the figure, the place, the words and their figure), then a
-// column a day (the day, the picture and the high, the low, the extra figure). Where the line is short of room the
-// place and then the words are cut, never the figure; a picture that leaves a high no room is left out.
-lv_obj_t *columns(lv_obj_t *parent, const card::Card &c, int32_t width) {
-    const int32_t right = width - 2 - kRight, n = static_cast<int32_t>(c.rows.size());
-    lv_obj_t *card = frame(parent, width, kColumnsH);
+// A forecast's weather now, on the line above the days: its picture, the figure, the place, the words and their figure.
+// Where the line is short of room the place and then the words are cut, never the figure.
+void now_line(lv_obj_t *card, const card::Card &c, int32_t right) {
     int32_t x = kLeft;
     if (c.now.icon != card::Icon::None) {
         put(card, glyph(c.now.icon), large(), glyph_color(c.now.icon), x, 13);
@@ -203,22 +203,43 @@ lv_obj_t *columns(lv_obj_t *parent, const card::Card &c, int32_t width) {
     const int32_t extra_w = c.now.extra.empty() ? 0 : width_of(c.now.extra, small()) + 3;
     const int32_t room = right - x - 8 - extra_w, title_w = width_of(c.title, bold());
     const int32_t words_w = std::max(0, std::min(width_of(words, small()), room - std::min(title_w, 80)));
-    put(card, c.title, bold(), kText, x, 13, Align::Left, std::max(1, std::min(title_w, room - words_w)));
+    put(card, c.title, bold(), kText, x, 13, Align::Left, std::min(title_w, room - words_w));
     if (!c.now.extra.empty()) put(card, c.now.extra, small(), kDim, right, 14, Align::Right);
     if (words_w > 0) put(card, words, small(), kDim, right - extra_w, 14, Align::Right, words_w);
-    rule(card, kLeft - 1, 26, right - kLeft + 2, 1);
+}
+
+// A day's picture and high, side by side: the fonts and the gap between them.
+struct High {
+    const lv_font_t *glyph, *figure;
+    int32_t gap;
+};
+
+int32_t high_width(const card::Row &r, const High &h) {
+    return (r.icon == card::Icon::None ? 0 : width_of(glyph(r.icon), h.glyph) + h.gap) + width_of(r.value, h.figure);
+}
+
+// A forecast: the weather now (now_line), then a column a day: the day, the picture and the high, the low, the extra
+// figure. Where one column has no room for a picture beside a bold high (a hot week's three digits, a cold one's minus
+// sign), every day's are set in the small font, so that no day loses its picture and the row stays even.
+lv_obj_t *columns(lv_obj_t *parent, const card::Card &c, int32_t width) {
+    const int32_t right = width - 2 - kRight, n = static_cast<int32_t>(c.rows.size());
     const int32_t left = kLeft - 2, colw = (right + 1 - left) / n;
+    lv_obj_t *card = frame(parent, width, kColumnsH);
+    now_line(card, c, right);
+    rule(card, kLeft - 1, 26, right - kLeft + 2, 1);
+    High high = {body(), bold(), 3};
+    for (const card::Row &r : c.rows)
+        if (high_width(r, high) > colw - 4) high = {small(), small(), 2};
     for (int32_t i = 0; i < n; ++i) {
         const card::Row &r = c.rows[i];
         const int32_t cx = left + colw * i + colw / 2;
         if (i) rule(card, left + colw * i, 31, 1, 48);
         put(card, r.label, small(), i ? kDim : kText, cx, 36, Align::Centre);
-        const int32_t value_w = width_of(r.value, bold());
-        const int32_t icon_w = r.icon == card::Icon::None ? 0 : width_of(glyph(r.icon), body()) + 3;
-        const bool icon = icon_w && icon_w + value_w <= colw - 4;
-        const int32_t start = cx - (value_w + (icon ? icon_w : 0)) / 2;
-        if (icon) put(card, glyph(r.icon), body(), glyph_color(r.icon), start, 50);
-        put(card, r.value, bold(), kText, start + (icon ? icon_w : 0), 50);
+        const bool icon = r.icon != card::Icon::None && high_width(r, high) <= colw - 4;
+        const int32_t icon_w = icon ? width_of(glyph(r.icon), high.glyph) + high.gap : 0;
+        const int32_t start = cx - (icon_w + width_of(r.value, high.figure)) / 2;
+        if (icon) put(card, glyph(r.icon), high.glyph, glyph_color(r.icon), start, 50);
+        put(card, r.value, high.figure, kText, start + icon_w, 50);
         put(card, r.detail, small(), kDim, cx, 63, Align::Centre);
         if (!r.extra.empty()) put(card, r.extra, small(), kAccent, cx, 75, Align::Centre);
     }

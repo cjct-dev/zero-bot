@@ -603,6 +603,23 @@ card::Card forecast(size_t days, bool fahrenheit = false) {
     return c;
 }
 
+// A winter week with highs of -10° and below, whose minus signs leave a column no room for a picture beside a bold
+// high (as a hot week's three digits do).
+card::Card cold_week() {
+    using card::Icon;
+    card::Card c = forecast(7);
+    c.title = "Oslo, Norway";
+    c.now.icon = Icon::Snow;
+    c.now.value = "-12°";
+    c.now.detail = "light snow";
+    c.now.extra = "feels -18°";
+    c.rows = {day("Today", Icon::Snow, "-9°", "-15°", "60%"), day("Sun", Icon::Cloud, "-11°", "-17°", "20%"),
+              day("Mon", Icon::Sun, "-14°", "-21°", "0%"), day("Tue", Icon::Sun, "-13°", "-20°", "0%"),
+              day("Wed", Icon::Fog, "-10°", "-16°", "10%"), day("Thu", Icon::Snow, "-6°", "-12°", "70%"),
+              day("Fri", Icon::Cloud, "-4°", "-9°", "40%")};
+    return c;
+}
+
 // A share's card as the tool makes it, joined into `cards` (card::add) as several calls of a request are.
 void quote(std::vector<card::Card> &cards, const char *symbol, const char *name, const char *price, const char *unit,
            const char *change, int tone, bool today = true) {
@@ -1116,6 +1133,8 @@ void App::shots_cards(Shots &shots) {
           "Bitcoin leads with 4.7 percent; the FTSE has not moved and Amazon is down 1 percent.", shares(8), false);
     shown("card-shares-ten", "All ten of my shares?", "Checking the price",
           "Five of ten are up. Alphabet is up 0.5 percent and Meta down 1.8 percent.", shares(10), false);
+    shown("card-weather-cold", "And the week in Oslo?", "Checking the weather",
+          "Bitterly cold: highs of minus 4 to minus 14, with snow today and on Thursday.", cold_week(), false);
     chat.clear();
     chat.footer_hints(keyguide::idle_hint(true));
     chat.set_status(Settings::get().agent_name, theme::kFaint);

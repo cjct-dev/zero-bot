@@ -45,7 +45,8 @@ src/agent/          the request loop (agent: Agent::Turn and its steps), what th
                     (controls), service client (llm; reading the reply stream: llm_stream.h),
                     system prompt (prompt), sentence queue for speech (speech), the cli build's
                     measurement switches (experiment), arithmetic (calc), what a result shows on the screen
-                    besides its words (card: a title and rows, joined by group; no screen code), the user's yes (consent: the
+                    besides its words (card: a title and rows, joined by group, and their arrangement, which
+                    tools_test checks without LVGL; no drawing), the user's yes (consent: the
                     questions that wait for it, the text from outside that makes a change or a
                     memory wait for it, what counts as putting a question and as a plain yes), and
                     the tools: tools.h
@@ -184,8 +185,9 @@ twice; diagnostic, temporary, see section 7).
 3. When the request had spoken input, text streams sentence by sentence into `SpeechQueue`, which
    synthesizes and plays it; a typed request's answer is only shown (Typed or spoken, below).
 4. Once the request is answered, the cards its results made (`src/agent/card.h`, `tools::Context::cards`) go to
-   the chat after the answer, once (`Turn::show_cards`, from `next_request` and the end of a spent budget); a
-   request cancelled, talked over or cut short by the service shows none.
+   the chat after the answer, once (`Turn::show_cards`, from `next_request`). A request cancelled or talked over
+   before its answer was complete, cut short by the service, or out of rounds (its answer asks the user to ask
+   again) shows none. ESC or TAB pressed while the answer is spoken comes after its text and card are on screen.
 
 Things in that loop that exist for a reason; do not remove them without re-running the tests:
 
@@ -214,6 +216,9 @@ Things in that loop that exist for a reason; do not remove them without re-runni
   is handed over in the order it came, and is dropped with the request on ESC or a new conversation:
   the agent's cancel first, while the gate is still shut, then the input dropped and the gate opened
   (`App::drop_waiting_input`); opened first, a call waiting at it could be made before the cancel.
+  What the user adds also drops the request's result cards so far (`steer_in`): it may be a correction ("no,
+  Porto"), and a card shows only results from after the last steer, so the chat never shows a card for what the
+  user said no to; the price is that "and Porto too" shows only Porto's (the coordinator's call, ZB-126).
 - **Typed or spoken** (ZB-091): a request's answer is spoken only when something in it was said
   aloud (and spoken replies are on); a typed one's is only shown. Its state says which, by whether
   it is heard (`Turn::heard`): `Speaking` (TAB stops it: `Agent::interrupt_speech`, and the

@@ -17,47 +17,38 @@ namespace tools {
 
 namespace {
 
-const char *weather_text(int code) {
-    switch (code) {
-        case 0: return "clear sky";
-        case 1: return "mainly clear";
-        case 2: return "partly cloudy";
-        case 3: return "overcast";
-        case 45: case 48: return "fog";
-        case 51: case 53: case 55: return "drizzle";
-        case 56: case 57: return "freezing drizzle";
-        case 61: return "light rain";
-        case 63: return "rain";
-        case 65: return "heavy rain";
-        case 66: case 67: return "freezing rain";
-        case 71: return "light snow";
-        case 73: return "snow";
-        case 75: return "heavy snow";
-        case 77: return "snow grains";
-        case 80: case 81: return "rain showers";
-        case 82: return "violent rain showers";
-        case 85: case 86: return "snow showers";
-        case 95: return "thunderstorm";
-        case 96: case 99: return "thunderstorm with hail";
-        default: return "unknown conditions";
-    }
+// What each weather code means: its words for the model and its picture on the card, in one place so that the two
+// cannot drift apart. A code not listed is "unknown conditions" with no picture.
+struct Sky {
+    int code;
+    const char *words;
+    card::Icon icon;
+};
+
+const Sky &sky(int code) {
+    using card::Icon;
+    static const Sky kSkies[] = {
+        {0, "clear sky", Icon::Sun}, {1, "mainly clear", Icon::Sun}, {2, "partly cloudy", Icon::Cloud},
+        {3, "overcast", Icon::Cloud}, {45, "fog", Icon::Fog}, {48, "fog", Icon::Fog},
+        {51, "drizzle", Icon::Rain}, {53, "drizzle", Icon::Rain}, {55, "drizzle", Icon::Rain},
+        {56, "freezing drizzle", Icon::Rain}, {57, "freezing drizzle", Icon::Rain}, {61, "light rain", Icon::Rain},
+        {63, "rain", Icon::Rain}, {65, "heavy rain", Icon::Rain}, {66, "freezing rain", Icon::Rain},
+        {67, "freezing rain", Icon::Rain}, {71, "light snow", Icon::Snow}, {73, "snow", Icon::Snow},
+        {75, "heavy snow", Icon::Snow}, {77, "snow grains", Icon::Snow}, {80, "rain showers", Icon::Rain},
+        {81, "rain showers", Icon::Rain}, {82, "violent rain showers", Icon::Rain}, {85, "snow showers", Icon::Snow},
+        {86, "snow showers", Icon::Snow}, {95, "thunderstorm", Icon::Storm}, {96, "thunderstorm with hail", Icon::Storm},
+        {99, "thunderstorm with hail", Icon::Storm},
+    };
+    static const Sky kUnknown = {-1, "unknown conditions", Icon::None};
+    for (const Sky &k : kSkies)
+        if (k.code == code) return k;
+    return kUnknown;
 }
 
 std::string fmt1(double v) {
     char buf[32];
     snprintf(buf, sizeof(buf), "%.1f", v);
     return buf;
-}
-
-// The picture of a weather code on the card: the same codes as weather_text's words.
-card::Icon weather_icon(int code) {
-    if (code == 0 || code == 1) return card::Icon::Sun;
-    if (code == 2 || code == 3) return card::Icon::Cloud;
-    if (code == 45 || code == 48) return card::Icon::Fog;
-    if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return card::Icon::Rain;
-    if ((code >= 71 && code <= 77) || code == 85 || code == 86) return card::Icon::Snow;
-    if (code >= 95 && code <= 99) return card::Icon::Storm;
-    return card::Icon::None;
 }
 
 // The weather now and each day's, read once: the words for the model and the card on the screen are both made from
@@ -89,14 +80,14 @@ std::vector<Day> read_days(const json &d) {
 }
 
 std::string now_text(const Now &n, const std::string &deg, const std::string &wind) {
-    return std::string(weather_text(n.code)) + ", " + fmt1(n.temp) + deg + " (feels like " + fmt1(n.feels) + deg + "), wind " +
+    return std::string(sky(n.code).words) + ", " + fmt1(n.temp) + deg + " (feels like " + fmt1(n.feels) + deg + "), wind " +
            fmt1(n.wind) + wind + ", humidity " + std::to_string(n.humidity) + "%";
 }
 
 // A day without a rain chance says so: left out, the model filled the gap with a figure of its own ("60% or more")
 // and set a reminder that hung on it (scored case review_rain_missing, three runs in three).
 std::string day_text(const Day &d, const std::string &deg) {
-    return d.date + ": " + weather_text(d.code) + ", " + (d.lo.is_number() ? fmt1(d.lo.get<double>()) : "?") + " to " +
+    return d.date + ": " + sky(d.code).words + ", " + (d.lo.is_number() ? fmt1(d.lo.get<double>()) : "?") + " to " +
            (d.hi.is_number() ? fmt1(d.hi.get<double>()) : "?") + deg +
            (d.rain.is_number() ? ", rain chance " + std::to_string(d.rain.get<int>()) + "%" : ", rain chance not given");
 }
@@ -121,16 +112,16 @@ card::Card weather_card(const std::string &place, const Now *now, const std::vec
     if (days.size() >= 2) {
         c.columns = true;
         if (now) {
-            c.now.icon = weather_icon(now->code);
+            c.now.icon = sky(now->code).icon;
             c.now.value = degrees(now->temp) + unit;
-            c.now.detail = weather_text(now->code);
+            c.now.detail = sky(now->code).words;
             c.now.extra = "feels " + degrees(now->feels);
         }
         for (const Day &d : days) {
             card::Row r;
             r.key = d.date;
             r.label = day_label(d.date);
-            r.icon = weather_icon(d.code);
+            r.icon = sky(d.code).icon;
             r.value = degrees(d.hi);
             r.detail = degrees(d.lo);
             if (d.rain.is_number()) r.extra = std::to_string(d.rain.get<int>()) + "%";
@@ -140,9 +131,9 @@ card::Card weather_card(const std::string &place, const Now *now, const std::vec
     }
     if (!now) return c;
     card::Row r;
-    r.icon = weather_icon(now->code);
+    r.icon = sky(now->code).icon;
     r.value = degrees(now->temp) + unit;
-    r.detail = weather_text(now->code);
+    r.detail = sky(now->code).words;
     r.detail[0] = static_cast<char>(toupper(static_cast<unsigned char>(r.detail[0])));
     c.rows.push_back(r);
     if (!days.empty())

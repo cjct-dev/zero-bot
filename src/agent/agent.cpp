@@ -458,10 +458,7 @@ void Agent::Turn::run() {
     }
     // Leaving by running out of rounds means the last one asked to go round again, so nothing has
     // been said for this request. Say so rather than falling silent.
-    if (budget.spent() && !a_.cancel_) {
-        deliver(req_.done_said + "Sorry, that took more steps than I can do in one go. Please ask again.");
-        show_cards();
-    }
+    if (budget.spent() && !a_.cancel_) deliver(req_.done_said + "Sorry, that took more steps than I can do in one go. Please ask again.");
     speech_.end_of_answer();
 }
 
@@ -810,8 +807,8 @@ Agent::Turn::Then Agent::Turn::next_request() {
 }
 
 // The request is answered: what its results show besides the words (agent/card.h) goes to the screen once, after the
-// answer. Every end of a request that answers it comes here (next_request, and running out of rounds); a request
-// cancelled, talked over or cut short by the service shows none.
+// answer. Only a request that was answered comes here (next_request): one cancelled or talked over before its answer
+// was complete, cut short by the service, or out of rounds (its answer asks the user to ask again) shows none.
 void Agent::Turn::show_cards() {
     std::vector<card::Card> cards;
     cards.swap(req_.tool_ctx.cards);
@@ -863,11 +860,17 @@ void Agent::Turn::say_failed(const std::string &sentence) {
 }
 
 // Input that arrived meanwhile joins this request. It may be "try that again", so the calls
-// that failed may be made once more. Said aloud, it makes the rest of the answer spoken.
+// that failed may be made once more. Said aloud, it makes the rest of the answer spoken. The cards of
+// the results before it go: it may be a correction ("no, Porto"), and a card for what the user said
+// no to misleads more than a card the model does not fetch again ("and Porto too").
 int Agent::Turn::steer_in() {
     bool spoken = false;
     const int added = a_.absorb_inputs(false, &spoken);
-    if (added > 0) { req_.failed_calls.clear(); rt_.steered(); }
+    if (added > 0) {
+        req_.failed_calls.clear();
+        req_.tool_ctx.cards.clear();
+        rt_.steered();
+    }
     if (spoken) set_spoken(true);
     return added;
 }

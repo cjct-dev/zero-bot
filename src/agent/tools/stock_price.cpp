@@ -14,10 +14,14 @@ namespace tools {
 
 namespace {
 
-// A price as the card shows it: thousands grouped, with two decimals (four under 1, none from 1,000 up, which keeps an
-// index or a price in pence as short as a share's).
+// A price as the card shows it: thousands grouped, with two decimals; none from 1,000 up, which keeps an index or a
+// price in pence as short as a share's; under 1, four significant digits (four to ten decimals), so that a coin worth
+// 0.0000245 is not shown as 0.0000 while the model reads its figure.
 std::string price_text(double p) {
-    const int decimals = std::fabs(p) >= 1000 ? 0 : p != 0 && std::fabs(p) < 1 ? 4 : 2;
+    const double a = std::fabs(p);
+    const int decimals = a >= 1000 ? 0
+                         : a > 0 && a < 1 ? std::clamp(3 - static_cast<int>(std::floor(std::log10(a))), 4, 10)
+                         : 2;
     char buf[64];
     snprintf(buf, sizeof(buf), "%.*f", decimals, p);
     std::string s = buf;
@@ -40,10 +44,11 @@ card::Card share_card(const json &out, time_t when) {
     const std::string symbol = out["symbol"].get<std::string>();
     const std::string currency = util::truncate_utf8(clean_text(out["currency"].get<std::string>()), 8, "");
     const bool pence = currency == "GBp", today = out.contains("change_percent_today");
+    const std::string p = pence ? "p" : "";
     card::Row r;
     r.key = r.label = symbol;
     r.name = out["name"].get<std::string>();
-    r.value = price_text(out["price"].get<double>()) + (pence ? "p" : "");
+    r.value = price_text(out["price"].get<double>()) + p;
     r.unit = pence ? "" : currency;
     if (today || out.contains("change_percent_5_days")) {
         const double change = out[today ? "change_percent_today" : "change_percent_5_days"].get<double>();
@@ -58,7 +63,7 @@ card::Card share_card(const json &out, time_t when) {
     c.title = r.name.empty() ? symbol : r.name;
     c.lines.push_back(when ? symbol + ", " + quoted_at(when) : symbol);
     const double low = out["day_low"].get<double>(), high = out["day_high"].get<double>();
-    if (low > 0 && high > 0) c.lines.push_back("Day " + price_text(low) + " – " + price_text(high));
+    if (low > 0 && high > 0) c.lines.push_back("Day " + price_text(low) + p + " – " + price_text(high) + p);
     c.rows.push_back(r);
     return c;
 }

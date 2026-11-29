@@ -45,7 +45,7 @@ struct Args {
     std::string tool_name, tool_args = "{}";
     std::string stt_file, tts_text, tts_out, bench_wav, bench_opus, shots;
     bool chat = false, keydump = false, discover = false, home_refresh = false, show_prompt = false, show_schema = false;
-    bool search_status = false, dusk = false, version = false;
+    bool search_status = false, dusk = false, version = false, cancel_at_answer = false;
 };
 
 // One option: its flag, its arguments as the usage line names them and how many must follow, what it
@@ -90,6 +90,8 @@ const Option kOptions[] = {
     {"--follow-ups", "\"a|b|c\"", 1, "with --ask: send each of these as the previous answer begins, so that they\n"
                                      "are all handled inside one run",
      [](Args &a, char **v, int &i, int) { a.follow_ups = v[++i]; }},
+    {"--cancel-at-answer", "", 0, "with --ask: cancel the request as ESC does, once its answer has begun",
+     [](Args &a, char **, int &, int) { a.cancel_at_answer = true; }},
     {"--tool", "NAME 'JSON'", 1, "call one tool directly and print its result; each card it adds for the screen\n"
                                  "goes to standard error, one line of JSON after \"card: \"",
      [](Args &a, char **v, int &i, int argc) {
@@ -247,14 +249,39 @@ struct CliRun {
     std::string steer;
     std::vector<int16_t> steer_pcm;
     std::vector<std::string> chain;   // --follow-ups not sent yet: picked up by the same run
+    bool cancel_at_answer = false;    // --cancel-at-answer, until the answer it cancels has begun
     bool first_text = false;          // the answer under way has shown words
     double first_at = -1;             // when they came, since the request began; -1 for none yet
 
     bool talking() const { return !talk_over.empty(); }
 } g_cli;
 
-// What the run prints as a request goes. A tool's start also stands in for the user acting while it runs
-// (--talk-at tool, --steer, --steer-wav), and an answer's start sends the next of --follow-ups.
+// A card (agent/card.h) as the command line prints it: one line of JSON, the picture by name.
+std::string card_text(const card::Card &c) {
+    const auto row = [](const card::Row &r) {
+        const char *icon = "";
+        switch (r.icon) {
+            case card::Icon::Sun: icon = "sun"; break;
+            case card::Icon::Cloud: icon = "cloud"; break;
+            case card::Icon::Rain: icon = "rain"; break;
+            case card::Icon::Snow: icon = "snow"; break;
+            case card::Icon::Storm: icon = "storm"; break;
+            case card::Icon::Fog: icon = "fog"; break;
+            case card::Icon::None: break;
+        }
+        return json{{"key", r.key}, {"icon", icon}, {"label", r.label}, {"name", r.name}, {"value", r.value}, {"unit", r.unit},
+                    {"detail", r.detail}, {"extra", r.extra}, {"tone", r.tone}};
+    };
+    json rows = json::array();
+    for (const card::Row &r : c.rows) rows.push_back(row(r));
+    const json shown = {{"group", c.group}, {"title", c.title}, {"lines", c.lines}, {"now", row(c.now)}, {"rows", rows},
+                        {"columns", c.columns}};
+    return shown.dump(-1, ' ', false, json::error_handler_t::replace);
+}
+
+// What the run prints as a request goes, the cards a request shows once it is answered among it. A tool's start
+// also stands in for the user acting while it runs (--talk-at tool, --steer, --steer-wav), and an answer's start
+// sends the next of --follow-ups, or presses ESC (--cancel-at-answer).
 AgentEvents cli_events() {
     AgentEvents ev;
     ev.user_message = [](const std::string &t, bool steering) { printf("%s %s\n", steering ? "[steer]" : "[user]", t.c_str()); };
@@ -282,10 +309,18 @@ AgentEvents cli_events() {
     };
     ev.answer_begin = [] {
         if (!g_cli.chain.empty()) { Agent::get().submit_text(g_cli.chain.front()); g_cli.chain.erase(g_cli.chain.begin()); }
+        if (g_cli.cancel_at_answer) {
+            g_cli.cancel_at_answer = false;
+            Agent::get().cancel();
+            printf("[cancelled +%.1fs]\n", seconds_since(g_began));
+        }
     };
     ev.answer_discard = [] { g_cli.first_text = false; puts("[draft withdrawn]"); };
     ev.error = [](const std::string &m) { printf("[error] %s\n", m.c_str()); };
     ev.image = [](const std::string &p) { printf("[photo] %s\n", p.c_str()); };
+    ev.cards = [](const std::vector<card::Card> &cards) {
+        for (const card::Card &c : cards) printf("[card] %s\n", card_text(c).c_str());
+    };
     return ev;
 }
 
@@ -562,6 +597,7 @@ int run_cli(const Args &a) {
     if (audio_observed()) observe_audio();
     g_cli.steer = a.steer;
     g_cli.chain = util::split(a.follow_ups, '|');
+    g_cli.cancel_at_answer = a.cancel_at_answer;
     AgentEvents ev = cli_events();
 #if ZB_EXPERIMENTS
     if (!open_records()) return 2;
@@ -722,26 +758,13 @@ int dusk_now(const Args &) {
     return 0;
 }
 
-// A card's row as --tool prints it.
-json card_row(const card::Row &r) {
-    static const char *const kIcons[] = {"", "sun", "cloud", "rain", "snow", "storm", "fog"};   // card::Icon's order
-    return {{"key", r.key}, {"icon", kIcons[static_cast<int>(r.icon)]}, {"label", r.label}, {"name", r.name}, {"value", r.value},
-            {"unit", r.unit}, {"detail", r.detail}, {"extra", r.extra}, {"tone", r.tone}};
-}
-
 // Calls one tool directly and prints its result (--tool), alone on standard output as the model reads it; the cards
 // it adds for the screen (agent/card.h) go to standard error.
 int tool(const Args &a) {
     MusicLibrary::get().refresh(Settings::get().eff_music_dir());
     tools::Context ctx;
     puts(tools::run(a.tool_name, a.tool_args, ctx).c_str());
-    for (const card::Card &c : ctx.cards) {
-        json rows = json::array();
-        for (const card::Row &r : c.rows) rows.push_back(card_row(r));
-        const json shown = {{"group", c.group}, {"title", c.title}, {"lines", c.lines}, {"now", card_row(c.now)},
-                            {"rows", rows}, {"columns", c.columns}};
-        fprintf(stderr, "card: %s\n", shown.dump(-1, ' ', false, json::error_handler_t::replace).c_str());
-    }
+    for (const card::Card &c : ctx.cards) fprintf(stderr, "card: %s\n", card_text(c).c_str());
     return 0;
 }
 

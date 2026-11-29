@@ -22,7 +22,9 @@ spoken or done while the microphone is open, or the words are on their way after
 batch included, the first after an answer has begun; a correction finished before the calls stops them
 too, the draft withdrawn when none of it was shown; talking over an answer that is heard stops it,
 over one only shown, typed or with spoken replies off, does not); the round budget, its last tool-free
-round and the spoken apology; a fresh budget for a follow-up; retries on 5xx, the reasoning-field fallback,
+round and the spoken apology; a fresh budget for a follow-up; the result cards a request shows once it is
+answered (the weather's, against the stand-in web: one after the answer, none after ESC, one for each request
+of a follow-up, only those after a correction, none when it ran out of rounds); retries on 5xx, the reasoning-field fallback,
 refused keys, an outage page, an error inside the stream, an empty answer; think markers; time
 stamps and spelt-out dates; a byte-identical system prompt between calls; history trimming; the
 size of the first request (with a full memory too); smart-home questions and answers on a stand-in home; a memory saved, replaced
@@ -39,7 +41,7 @@ kept in the conversation, never said over an open microphone or waited for, its 
 the first; JSON from the service nested deeper than 32 levels (an event, an error's body, a
 transcription, a tool call's arguments) not read; retired experiment variants.
 
-Not covered (no command-line hook): cancel, context notes from the timer's alarm, the hold music a tool
+Not covered (no command-line hook): cancel but as the answer begins (--cancel-at-answer), context notes from the timer's alarm, the hold music a tool
 starts takes for a spoken answer (dry run plays nothing and takes no hold), and the one the app itself
 takes as the microphone closes (the command line takes it in its place).
 """
@@ -1063,6 +1065,64 @@ def follow_up_fresh_budget():
     n = "a follow-up after a spoken confirmation"
     check(n + ": gets a fresh budget and its answer", r.answer == "Second request done." and SORRY not in r.out and len(r.requests) == 14, r)
     check(n + ": no last-round note was needed", all(LAST_ROUND not in json.dumps(b["messages"]) for b in r.bodies()), "")
+
+
+# ------------------------------------------------------------------ result cards (ZB-126)
+def stand_in_web():
+    """The stand-in web (tests/mocks/fake_web.py) on 127.0.0.1, for the tools that read the web: (process, env)."""
+    web = subprocess.Popen([sys.executable, "-I", os.path.join(TESTS, "mocks", "fake_web.py")], stdin=subprocess.PIPE,
+                           stdout=subprocess.PIPE, text=True, env=netguard.mock_env())
+    line = web.stdout.readline().split()
+    if line[:2] != ["WEB", "listening"]:
+        raise RuntimeError("the stand-in web did not start: %r" % line)
+    return web, {"ZB_EXP_WEB": "http://127.0.0.1:%s/default" % line[2]}
+
+
+def cards_shown(r):
+    """The cards the run showed, in order, as the command line prints them ("[card] {...}")."""
+    return [json.loads(l[len("[card] "):]) for l in r.out.splitlines() if l.startswith("[card] ")]
+
+
+def weather(place):
+    return ("weather", {"location": place, "days": 3})
+
+
+@scenario
+def result_cards():
+    web, env = stand_in_web()
+    try:
+        n = "result cards"
+        script = {"rules": [{"when": {"said": "lisbon", "results": 0}, "reply": calls(weather("Lisbon"))}],
+                  "default": {"text": "Rain in Lisbon today, dry from Monday."}}
+        r = run(script, ask="weather in lisbon", env=env)
+        shown = cards_shown(r)
+        check(n + ": one card, once the answer is complete", len(shown) == 1 and shown[0]["title"].startswith("Lisbon") and
+              shown[0]["columns"] and r.out.index("[card] ") > r.out.index("[first words"), r)
+        r = run(script, ask="weather in lisbon", env=env, extra=["--cancel-at-answer"])
+        check(n + ": none for a request cancelled (ESC) as its answer came", "[cancelled" in r.out and cards_shown(r) == [], r)
+        # A follow-up typed while the last answer is given is a request of its own, with a card of its own.
+        follow = {"rules": [{"when": {"said": "porto", "results": 0}, "reply": calls(weather("Porto"))},
+                            {"when": {"said": "porto"}, "reply": {"text": "Sunny in Porto."}},
+                            {"when": {"said": "lisbon", "results": 0}, "reply": calls(weather("Lisbon"))},
+                            {"when": {"said": "lisbon"}, "reply": calls(TIMER_12)}]}
+        r = run(follow, ask="weather in lisbon and a tea timer", env=env, extra=["--follow-ups", "and the weather in porto"])
+        shown, out = cards_shown(r), r.out
+        check(n + ": one for each request of a follow-up, each after its own answer",
+              [c["title"].split(",")[0] for c in shown] == ["Lisbon", "Porto"] and
+              out.index("[card] ") < out.index("] and the weather in porto") < out.rindex("[card] "), r)
+        # A correction after the tool ran: only the corrected place's card (the coordinator's decision, ZB-126).
+        steer = {"rules": [{"when": {"said": "porto", "results": 0}, "reply": calls(weather("Porto"))},
+                           {"when": {"said": "lisbon", "results": 0}, "reply": calls(weather("Lisbon"))}],
+                 "default": {"text": "Sunny in Porto."}}
+        r = run(steer, ask="weather in lisbon", env=env, extra=["--steer", "no, porto"])
+        check(n + ": a correction leaves only the card of what came after it", "[steer] no, porto" in r.out and
+              [a.get("location") for t, a in r.tools()] == ["Lisbon", "Porto"] and
+              [c["title"].split(",")[0] for c in cards_shown(r)] == ["Porto"], r)
+        r = run({"default": calls(weather("Lisbon"))}, ask="weather forever", env=env)
+        check(n + ": none for a request that ran out of rounds (its answer asks again)", r.answer == SORRY and cards_shown(r) == [], r)
+    finally:
+        web.stdin.close()
+        web.wait(timeout=10)
 
 
 # ------------------------------------------------------------------ the service misbehaving

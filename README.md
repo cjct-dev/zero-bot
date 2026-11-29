@@ -708,6 +708,7 @@ smart-home devices. Besides those above, the options are:
 | `--steer "text"`, `--steer-wav FILE.wav` | With `--ask`, `--ask-wav` or `--chat`: add this while the first tool of the first request runs |
 | `--talk-over MS[+LATE][:text]`, `--talk-at start\|tool\|answer` | With `--ask`: hold the microphone open for a while during the request, as **TAB** does (with `+LATE`, the words arrive that much later, as when the app first connects to the phone) |
 | `--follow-ups "a\|b\|c"` | With `--ask`: send each of these as the previous answer begins, all inside one run |
+| `--cancel-at-answer` | With `--ask`: cancel the request, as **ESC** does, once its answer has begun |
 | `--prompt`, `--schema` | Print the system prompt and the tools a request would be given right now (radio, web search and the smart home appear only once they are set up) |
 | `--search-status` | How each web search service stands and its use this month, as its settings page shows them, asking Tavily what is left (as the page's button does) |
 | `--home-refresh` | Read the smart-home devices saved for the current network |

@@ -1333,8 +1333,11 @@ def whole_degrees(text):
 
 
 def price_text(p):
-    """A price as the card shows it: thousands grouped, two decimals (four under 1, none from 1,000 up)."""
-    return "{:,.{}f}".format(p, 0 if abs(p) >= 1000 else 4 if p and abs(p) < 1 else 2)
+    """A price as the card shows it: thousands grouped, two decimals; none from 1,000 up; under 1, four significant
+    digits (four to ten decimals)."""
+    a = abs(p)
+    places = 0 if a >= 1000 else min(max(3 - math.floor(math.log10(a)), 4), 10) if 0 < a < 1 else 2
+    return "{:,.{}f}".format(p, places)
 
 
 def weather_icon(words):
@@ -1390,26 +1393,44 @@ def cards_match(g, port):
         out, cards = with_cards(g, "weather", args, ZB_EXP_WEB=web(fixture))
         check("weather %s (%s) fails and adds no card" % (args, fixture), out.startswith("ERROR") and cards == [], (out[:200], cards))
 
-    for symbol in ("AAPL", "Shell", "^IXIC"):
-        out, cards = with_cards(g, "stock_price", {"symbol": symbol}, ZB_EXP_WEB=web("default"))
-        r = json.loads(out)
-        what = "share card (%s)" % symbol
-        check(what + ": one card of one row", len(cards) == 1 and len(cards[0]["rows"]) == 1, cards)
-        if len(cards) != 1 or len(cards[0]["rows"]) != 1:
-            continue
-        c, row = cards[0], cards[0]["rows"][0]
-        pence = r["currency"] == "GBp"
-        today = "change_percent_today" in r
-        change = r["change_percent_today" if today else "change_percent_5_days"]
-        check(what + ": the price", (row["key"], row["label"], row["name"], row["value"], row["unit"]) ==
-              (r["symbol"], r["symbol"], r["name"], price_text(r["price"]) + ("p" if pence else ""), "" if pence else r["currency"]), (row, r))
-        check(what + ": the change", (row["detail"], row["tone"], row["extra"], c["group"]) ==
-              ("%.2f%%" % abs(change), (change > 0) - (change < 0), "today" if today else "in 5 days",
-               "Shares" if today else "Shares, 5-day change"), (row, r))
-        check(what + ": the day's range", c["lines"][1:] == ["Day %s – %s" % (price_text(r["day_low"]), price_text(r["day_high"]))] and
-              c["lines"][0].startswith(r["symbol"] + ", "), (c["lines"], r))
+    # A coin worth a few hundred-thousandths, which no stand-in fixture holds: answered by a server of this script's own.
+    coin = Answering()
+    coin.body = json.dumps({"chart": {"result": [{"meta": {
+        "symbol": "SHIB-USD", "currency": "USD", "longName": "Shiba Inu USD", "regularMarketPrice": 2.453e-05,
+        "chartPreviousClose": 2.401e-05, "regularMarketDayHigh": 2.47e-05, "regularMarketDayLow": 2.396e-05,
+        "regularMarketTime": int(time.time()) - 60}}]}})
+    try:
+        for symbol, at in (("AAPL", web("default")), ("Shell", web("default")), ("^IXIC", web("default")), ("SHIB-USD", coin.url + "/coin")):
+            share_card_matches(g, symbol, at)
+        _, cards = with_cards(g, "stock_price", {"symbol": "SHIB-USD"}, ZB_EXP_WEB=coin.url + "/coin")
+        check("share card (SHIB-USD): a tiny price keeps its digits", cards and cards[0]["rows"][0]["value"] == "0.00002453" and
+              cards[0]["lines"][1] == "Day 0.00002396 – 0.00002470", cards)
+    finally:
+        coin.close()
     out, cards = with_cards(g, "stock_price", {"symbol": "ZZZZ"}, ZB_EXP_WEB=web("default"))
     check("stock_price ZZZZ fails and adds no card", out.startswith("ERROR") and cards == [], (out[:200], cards))
+
+
+def share_card_matches(g, symbol, at):
+    """A share's card says what its result says: the price as quoted (pence with a p), the change, the day's range."""
+    out, cards = with_cards(g, "stock_price", {"symbol": symbol}, ZB_EXP_WEB=at)
+    r = json.loads(out)
+    what = "share card (%s)" % symbol
+    one = len(cards) == 1 and len(cards[0]["rows"]) == 1
+    check(what + ": one card of one row", one, cards)
+    if not one:
+        return
+    c, row = cards[0], cards[0]["rows"][0]
+    p = "p" if r["currency"] == "GBp" else ""
+    today = "change_percent_today" in r
+    change = r["change_percent_today" if today else "change_percent_5_days"]
+    check(what + ": the price", (row["key"], row["label"], row["name"], row["value"], row["unit"]) ==
+          (r["symbol"], r["symbol"], r["name"], price_text(r["price"]) + p, "" if p else r["currency"]), (row, r))
+    check(what + ": the change", (row["detail"], row["tone"], row["extra"], c["group"]) ==
+          ("%.2f%%" % abs(change), (change > 0) - (change < 0), "today" if today else "in 5 days",
+           "Shares" if today else "Shares, 5-day change"), (row, r))
+    check(what + ": the day's range", c["lines"][1:] == ["Day %s%s – %s%s" % (price_text(r["day_low"]), p, price_text(r["day_high"]), p)]
+          and c["lines"][0].startswith(r["symbol"] + ", "), (c["lines"], r))
 
 
 def no_real_web(root):

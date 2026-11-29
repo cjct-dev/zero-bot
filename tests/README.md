@@ -231,7 +231,10 @@ match the newest user message, tool results, the results since the user spoke, w
 reasoning field, and whose replies can be split, delayed, failed (any HTTP status, an error in the stream) or carry
 several calls; its speech and transcription services can be made to fail too. It checks what the app printed and what
 it sent: the held draft and second look, the claim guards (a table of phrasings that must and must not trip them),
-`say` confirmations, tool errors, steering, talk-over, the round budget and its apology, retries and service errors
+`say` confirmations, tool errors, steering, talk-over, the round budget and its apology, the result cards a request
+shows once it is answered (`[card]` lines; the weather's against the stand-in web: one after the answer, none after
+`--cancel-at-answer`'s ESC, one for each request of a follow-up, only those after a correction, none when it ran out
+of rounds), retries and service errors
 (and what a spoken request that comes to nothing hears), think markers, spelt-out dates, history trimming, smart-home
 questions, a byte-identical system prompt (also when web search's allowance runs out mid-conversation, against the
 stand-in web's `tavily_spent`: the tools unchanged too), a memory saved, replaced or forgotten after a photo or a web
@@ -487,7 +490,7 @@ result on standard output, each card it adds for the screen on standard error), 
 (inject input during the first tool), `--talk-over MS[+LATE][:text]` (hold the microphone open during a request; with
 `--talk-at tool|answer`, from its first tool or once its answer has begun, as TAB does; with `+LATE`, the words arrive
 that long after it closes, as when the app connects to the phone), `--follow-ups "a|b|c"` (chain requests inside one
-run), `--stt FILE.wav`, `--tts "text" OUT.raw`, `--codec-bench FILE.wav FILE.opus` (time the MP3 and Opus codecs on
+run), `--cancel-at-answer` (ESC once the answer has begun), `--stt FILE.wav`, `--tts "text" OUT.raw`, `--codec-bench FILE.wav FILE.opus` (time the MP3 and Opus codecs on
 this machine), `--discover` (smart-home scan), `--home-refresh` (read saved smart-home devices), `--search-status`
 (how each web search service stands and its use, asking Tavily what is left, as its settings page's button does),
 `--dusk` (where the scenes' dusk and night are reckoned for, today's sun there and the light now; a home city whose
