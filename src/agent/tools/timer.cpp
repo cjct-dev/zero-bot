@@ -31,7 +31,8 @@ Tool make_timer() {
     return {"timer", "Timers",
             "Countdown timers: the time left shows on the screen and an alarm rings when one ends. Use it for "
             "anything counted down from now: 'set a timer for 10 minutes', 'the eggs need six minutes', 'give me "
-            "half an hour to read'. Several can run at once, each with a short label. start needs the length; if the "
+            "half an hour to read', 'remind me in 20 minutes to check the oven' (label \"Check the oven\"). Several "
+            "can run at once, each with a short label. start needs the length; if the "
             "user gave none, ask how long. cancel and add_time pick a timer by words from its label, or with only one "
             "running need none. list gives each timer's time left. Calling this is the only way a timer is started, "
             "changed or cancelled.",

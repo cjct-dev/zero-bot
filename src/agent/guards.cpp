@@ -81,8 +81,8 @@ const Claim kClaims[3] = {
      "asking a question, answer without claiming to have done anything."},
     {"claims_not_saved", Claim::NoTool, false, claims_not_saved,
      "you have not looked: no tool has been called for this request, and the user has not "
-     "heard that reply. Call calendar_list with search (or reminder_list) now and answer from "
-     "what it returns."},
+     "heard that reply. Call calendar_list with search now (it lists reminders too) and answer "
+     "from what it returns."},
 };
 
 std::string Claim::note(const std::string &draft) const {

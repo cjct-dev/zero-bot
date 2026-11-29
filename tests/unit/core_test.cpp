@@ -318,7 +318,7 @@ void test_all_day_alerts(const std::string &root) {
     store.add_event(clocks);
     CHECK(store.take_due_alerts(util::make_local(2027, 3, 28, 8, 59)).empty());
     const auto on_the_day = store.take_due_alerts(util::make_local(2027, 3, 28, 9, 0));
-    CHECK(on_the_day.size() == 1 && on_the_day[0] == "Clocks change today");
+    CHECK(on_the_day.size() == 1 && on_the_day[0].text == "Clocks change today" && on_the_day[0].id == 0);
 
     store.clear_events();
     CalEvent dentist;
@@ -328,7 +328,7 @@ void test_all_day_alerts(const std::string &root) {
     dentist.remind_min = 24 * 60;   // the day before, at 09:00
     store.add_event(dentist);
     const auto late = store.take_due_alerts(util::make_local(2027, 3, 27, 23, 30));
-    CHECK(late.size() == 1 && late[0] == "Dentist tomorrow");
+    CHECK(late.size() == 1 && late[0].text == "Dentist tomorrow");
     store.clear_events();
     util::apply_timezone("");
     (void)root;
@@ -651,8 +651,9 @@ void test_typed_dates() {
     util::apply_timezone("");
 }
 
-// When a calendar event comes round again (next_occurrence): the 29th of February and the 31st in shorter
-// months, the clock time kept across the clock changes, a one-off in the past never.
+// When a calendar event or a reminder comes round again (next_occurrence): the 29th of February and the 31st in
+// shorter months, the clock time kept across the clock changes, weekdays without the weekend, a one-off in the past
+// never.
 void test_next_occurrence() {
     g_test = "an event's next time";
     util::apply_timezone("Europe/London");
@@ -661,29 +662,29 @@ void test_next_occurrence() {
         util::parse_local(text, t);
         return t;
     };
-    const struct { const char *start, *repeat, *from, *next; bool all_day; } cases[] = {
-        {"1960-03-14", "yearly", "2026-11-17 10:00", "2027-03-14 00:00", true},
-        {"1960-03-14", "yearly", "2027-03-14 00:00", "2027-03-14 00:00", true},   // the day itself
-        {"1960-03-14", "yearly", "2027-03-14 00:01", "2028-03-14 00:00", true},
-        {"2024-02-29", "yearly", "2026-11-17 10:00", "2027-02-28 00:00", true},
-        {"2024-02-29", "yearly", "2027-03-01 10:00", "2028-02-29 00:00", true},
-        {"2030-05-05", "yearly", "2026-11-17 10:00", "2030-05-05 00:00", true},   // not started yet
-        {"2026-01-31 09:00", "monthly", "2026-02-01 00:00", "2026-02-28 09:00", false},
-        {"2026-01-31 09:00", "monthly", "2026-11-17 10:00", "2026-11-30 09:00", false},
-        {"2026-03-24 07:00", "weekly", "2026-03-27 00:00", "2026-03-31 07:00", false},   // clocks go forward 29 March
-        {"2026-03-24 07:00", "weekly", "2026-11-17 06:00", "2026-11-17 07:00", false},
-        {"2026-03-24 07:00", "weekly", "2026-11-17 08:00", "2026-11-24 07:00", false},
-        {"2026-10-20 08:30", "daily", "2026-10-25 09:00", "2026-10-26 08:30", false},     // clocks go back 25 October
-        {"2026-10-20 08:30", "daily", "2026-11-17 08:30", "2026-11-17 08:30", false},
-        {"2026-12-01 10:00", "", "2026-11-17 10:00", "2026-12-01 10:00", false},
-        {"2026-11-01 10:00", "", "2026-11-17 10:00", "never", false},
+    const struct { const char *start, *repeat, *from, *next; } cases[] = {
+        {"1960-03-14", "yearly", "2026-11-17 10:00", "2027-03-14 00:00"},
+        {"1960-03-14", "yearly", "2027-03-14 00:00", "2027-03-14 00:00"},   // the day itself
+        {"1960-03-14", "yearly", "2027-03-14 00:01", "2028-03-14 00:00"},
+        {"2024-02-29", "yearly", "2026-11-17 10:00", "2027-02-28 00:00"},
+        {"2024-02-29", "yearly", "2027-03-01 10:00", "2028-02-29 00:00"},
+        {"2030-05-05", "yearly", "2026-11-17 10:00", "2030-05-05 00:00"},   // not started yet
+        {"2026-01-31 09:00", "monthly", "2026-02-01 00:00", "2026-02-28 09:00"},
+        {"2026-01-31 09:00", "monthly", "2026-11-17 10:00", "2026-11-30 09:00"},
+        {"2026-03-24 07:00", "weekly", "2026-03-27 00:00", "2026-03-31 07:00"},   // clocks go forward 29 March
+        {"2026-03-24 07:00", "weekly", "2026-11-17 06:00", "2026-11-17 07:00"},
+        {"2026-03-24 07:00", "weekly", "2026-11-17 08:00", "2026-11-24 07:00"},
+        {"2026-10-20 08:30", "daily", "2026-10-25 09:00", "2026-10-26 08:30"},     // clocks go back 25 October
+        {"2026-10-20 08:30", "daily", "2026-11-17 08:30", "2026-11-17 08:30"},
+        {"2026-11-20 08:00", "weekdays", "2026-11-20 08:01", "2026-11-23 08:00"},   // a Friday, then Monday
+        {"2026-11-20 08:00", "weekdays", "2026-11-24 07:00", "2026-11-24 08:00"},
+        {"2026-11-21 08:00", "weekdays", "2026-11-17 10:00", "2026-11-23 08:00"},   // begun on a Saturday: Monday first
+        {"2026-03-27 07:30", "weekdays", "2026-03-28 12:00", "2026-03-30 07:30"},   // clocks go forward 29 March
+        {"2026-12-01 10:00", "", "2026-11-17 10:00", "2026-12-01 10:00"},
+        {"2026-11-01 10:00", "", "2026-11-17 10:00", "never"},
     };
     for (const auto &c : cases) {
-        CalEvent e;
-        e.start = at(c.start);
-        e.repeat = c.repeat;
-        e.all_day = c.all_day;
-        const time_t next = next_occurrence(e, at(c.from));
+        const time_t next = next_occurrence(at(c.start), c.repeat, at(c.from));
         CHECK_EQ(next ? util::format_time(next, "%Y-%m-%d %H:%M") : "never", c.next);
     }
     util::apply_timezone("");

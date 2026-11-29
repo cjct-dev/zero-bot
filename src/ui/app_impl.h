@@ -61,10 +61,11 @@ struct App {
     art::Weather weather;             // the city's, by session (ui/art/pick.h)
     Menu menu;
     BreathView breath;
-    AlarmView banner;                 // over everything else while a timer's alarm rings
-    // Rings when a timer ends. Its sound gives way, for a few seconds at most, while the assistant's
-    // voice is coming out of the speaker, so the timer's name can be heard. The alarm ends the ring
-    // itself after a minute; the sound's own limit is only a backstop a little beyond that.
+    AlarmView banner;                 // over everything else while timers have ended or reminders come due
+    // What the banner shows, and the ring when a timer ends or an alarm comes due. Its sound gives way,
+    // for a few seconds at most, while the assistant's voice is coming out of the speaker, so the
+    // name can be heard. The alarm ends the ring itself after a minute; the sound's own limit is only
+    // a backstop a little beyond that.
     timers::Alarm alarm{timers::Alarm::Sound{
         [] {
             audio::AlarmSound::get().start([] { return SpeechQueue::get().playing(); },
@@ -74,7 +75,7 @@ struct App {
     // The status bar's countdown is worked out from these ends, read again only when timers change.
     int timer_revision = -1;
     std::vector<time_t> timer_ends;
-    // The key press that silenced an alarm: its repeats and its release do nothing more.
+    // The key press that silenced an alarm or answered a reminder: its repeats and its release do nothing more.
     Key spent_key = Key::None;
     std::string spent_text;
     // A breathing exercise the assistant has asked for, started once its spoken reply has finished.
@@ -161,7 +162,7 @@ struct App {
     void update_footer();
     void update_indicators();
     void update_timers(unsigned long now_ms);
-    void timers_ended(const std::vector<timers::Ended> &ended);
+    void fired(const std::vector<timers::Fired> &list);
     void sync_banner();
     void check_alerts();
     void set_light(screen::Light from, screen::Light to);
@@ -192,6 +193,7 @@ struct App {
     void shots_art(Shots &shots);
     void shots_breathing(Shots &shots);
     void shots_timers(Shots &shots);
+    bool reminders_answered(Shots &shots);
     void shots_sample_data(Shots &shots);
     void shots_setup(Shots &shots);
     void shots_settings(Shots &shots);      // the top page and its sections; the next four on the way

@@ -63,8 +63,8 @@ std::string weekday_slip(const json &a, Context &ctx, time_t when, const char *f
 }
 
 // A cancel or delete whose confirmation claims more than the call does. In suite case reminder-028
-// ("remind me tomorrow at 9 to call the bank", then "actually make it 10") the model called
-// reminder_cancel alone with say "Done, I'll remind you to call the bank tomorrow at 10 instead":
+// ("remind me tomorrow at 9 to call the bank", then "actually make it 10") the model called the
+// reminder's cancel alone with say "Done, I'll remind you to call the bank tomorrow at 10 instead":
 // the user heard of a reminder at 10 and had none, three runs in three. Like weekday_slip, the call
 // is refused before anything is cancelled, saying what is missing (`done` says what the tool does,
 // `fix` what to do). The claim stands when something was set or changed earlier in this request
@@ -73,7 +73,7 @@ std::string weekday_slip(const json &a, Context &ctx, time_t when, const char *f
 // 9 o'clock reminder" and "It is now cancelled" pass.
 std::string claims_new(const json &a, Context &ctx, const std::string &done, const std::string &fix) {
     if (!controls::on(controls::CancelClaims)) return "";
-    static const char *const makers[] = {"reminder_set", "calendar_add", "calendar_update", "timer:start", "timer:add_time", "memory_save"};
+    static const char *const makers[] = {"reminder:set", "calendar_add", "calendar_update", "timer:start", "timer:add_time", "memory_save"};
     for (const std::string &w : ctx.worked)
         if (std::find(std::begin(makers), std::end(makers), w) != std::end(makers)) return "";
     static const std::regex claim(

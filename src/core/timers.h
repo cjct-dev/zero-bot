@@ -1,7 +1,8 @@
 // Countdown timers ("set a timer for ten minutes"): the countdown text, which timer a few spoken
-// words mean, the timer tool's actions and the alarm that rings when one ends. Timers themselves
-// are kept by Store. Nothing here draws or plays anything (the app passes the sound in), so all of
-// it can be tested without a screen or a speaker.
+// words mean, the timer tool's actions, and the alarm: what the banner shows and what rings when a
+// timer ends or a reminder comes due. Timers and reminders themselves are kept by Store. Nothing here
+// draws or plays anything (the app passes the sound in), so all of it can be tested without a screen
+// or a speaker.
 #pragma once
 #include <ctime>
 #include <functional>
@@ -14,8 +15,9 @@
 namespace timers {
 
 constexpr long kMaxSeconds = 24 * 3600;       // the longest timer
-constexpr long kMissedAfter = 120;             // a carried-over timer whose end is noticed this many seconds late does not ring
-constexpr unsigned long kRingMs = 60000;       // the longest the alarm rings
+constexpr long kMissedAfter = 120;             // a carried-over timer or reminder noticed this many seconds late does not ring
+constexpr unsigned long kRingMs = 60000;       // the longest the alarm rings and its banner shows
+constexpr long kSnoozeSeconds = 10 * 60;       // how long Snooze puts a reminder off
 constexpr int kClockWaitMs = 1000;             // the longest the tool waits for the main loop to follow a clock step
 
 // Time left the way a clock shows it: "0:00", "4:59", "59:59", "1:00:00", "1:02:03".
@@ -54,18 +56,23 @@ time_t follow_clock();
 // and an alarm can next ring: what the main loop sleeps for while a timer runs and nothing else moves.
 unsigned long ms_to_next_second();
 
-// A timer the app has just noticed is over.
-struct Ended {
+// A timer the app has just noticed is over, or a reminder (or a calendar event's alert) that has come due.
+struct Fired {
+    enum class Kind { Timer, Reminder, Alarm };   // an alarm: a reminder that rings, as a timer does
+    Kind kind = Kind::Timer;
     int id = 0;
     std::string label;
-    time_t end = 0;
-    // It was carried over from an earlier run of the app and ended kMissedAfter or more before it
-    // was noticed, so while the app was closed: shown, not rung.
+    time_t at = 0;            // when it ended, or was due
+    // It was carried over from an earlier run of the app and ended, or came due, kMissedAfter or more
+    // before it was noticed, so while the app was closed: shown in the chat, not rung, said or put on the banner.
     bool missed = false;
+    bool rings() const { return kind != Kind::Reminder; }
 };
 
-// The alarm that rings when timers end. It keeps the music quiet while it rings and lets go on
-// every way out: a key, the time limit, stop() (leaving the app) and its destruction.
+// The banner over every screen while timers have ended and reminders have come due, and the ring: a
+// timer and an alarm ring until a key (kRingMs at most) and keep the music quiet meanwhile; any other
+// reminder is on the banner only (the app chimes and speaks it). It lets go on every way out: a key,
+// the time limit, stop() (leaving the app) and its destruction.
 class Alarm {
 public:
     struct Sound {                       // starts and stops the ringing; left empty in tests
@@ -77,27 +84,39 @@ public:
     Alarm &operator=(const Alarm &) = delete;
 
     // Call often from the main loop. Takes the timers that have ended from the store, oldest
-    // first; all but the missed ones ring (with `quiet`, as when the user has muted the device,
-    // without sound). Each that rings starts the sound again, so one that joins a ring under way
-    // gets a whole one of its own. While the microphone is open nothing is taken: an end waits
-    // until it has closed, as reminders do.
-    std::vector<Ended> poll(time_t now, unsigned long now_ms, bool recording, bool quiet);
-    // Ends the ring kRingMs after the last timer that joined it. True when it did so now.
+    // first; all but the missed ones go on the banner and ring (with `quiet`, as when the user has
+    // muted the device, without sound). Each that rings starts the sound again, so one that joins a
+    // ring under way gets a whole one of its own. While the microphone is open nothing is taken: an
+    // end waits until it has closed.
+    std::vector<Fired> poll(time_t now, unsigned long now_ms, bool recording, bool quiet);
+    // The same for the reminders and calendar alerts that have come due (Store::take_due_alerts):
+    // call once a second. An alarm rings; the others join the banner without a sound of their own.
+    std::vector<Fired> poll_reminders(time_t now, unsigned long now_ms, bool recording, bool quiet);
+    // Ends the banner and its ring kRingMs after the last that joined it. True when it did so now.
     bool tick(unsigned long now_ms);
-    // A key was pressed. While ringing that silences the alarm and the key is used up: Silence for
-    // any key, Listen for TAB (the app then starts listening). None when nothing was ringing.
-    enum class Key { None, Silence, Listen };
-    Key key(bool tab);
+    // A key was pressed while the banner shows: it takes the key, and the banner goes. Listen for TAB
+    // (the app then starts listening); Snooze for the snooze key with a reminder on the banner (each
+    // reminder on it comes due once more, as it was, kSnoozeSeconds after `now`: an alarm rings again);
+    // Done for any other key (a reminder is done, a timer silenced). None when nothing showed.
+    enum class Key { None, Done, Listen, Snooze };
+    Key key(bool tab, bool snooze, time_t now);
     void stop();
-    bool ringing() const { return ringing_; }
+    bool showing() const { return showing_; }
     bool sounding() const { return sounding_; }
-    const std::vector<std::string> &labels() const { return labels_; }   // the timers ringing, in the order they ended
+    const std::vector<Fired> &shown() const { return shown_; }   // on the banner, in the order they came
+    // The banner's words: its title ("Time's up", "Reminder", "Alarm", "2 timers are up", "3 reminders"),
+    // the names on it, and whether Snooze would do anything (a reminder is on it).
+    std::string title() const;
+    std::string names() const;
+    bool snoozes() const;
 
 private:
+    void show(const Fired &f, unsigned long now_ms);
+    void ring(bool quiet);
     Sound sound_;
-    bool ringing_ = false, sounding_ = false;
+    bool showing_ = false, sounding_ = false, holding_ = false;
     unsigned long until_ = 0;
-    std::vector<std::string> labels_;
+    std::vector<Fired> shown_;
 };
 
 }  // namespace timers

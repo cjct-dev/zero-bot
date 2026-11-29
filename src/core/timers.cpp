@@ -249,7 +249,7 @@ std::string start(const json &a, time_t now, long long offset_ms) {
         return fail("give the length in minutes and/or seconds. If the user did not say how long, ask them");
     if (seconds < 1) return fail("a timer needs a length of at least one second");
     if (seconds > kMaxSeconds)
-        return fail("a timer runs for at most 24 hours. For something further off, use reminder_set with the day and time");
+        return fail("a timer runs for at most 24 hours. For something further off, use reminder with the day and time");
     Store &store = Store::get();
     const std::vector<Reminder> running = store.timers();
     const std::string label = unique_label(make_label(str_arg(a, "label"), seconds), running);
@@ -494,55 +494,92 @@ Alarm::Alarm(Sound sound) : sound_(std::move(sound)) {}
 
 Alarm::~Alarm() { stop(); }
 
-std::vector<Ended> Alarm::poll(time_t now, unsigned long now_ms, bool recording, bool quiet) {
-    std::vector<Ended> out;
+std::vector<Fired> Alarm::poll(time_t now, unsigned long now_ms, bool recording, bool quiet) {
+    std::vector<Fired> out;
     if (recording) return out;
     Store &store = Store::get();
     const time_t next = store.next_timer_end();
     if (!next || now < next) return out;   // the usual case: one atomic read and nothing else
     bool rings = false;
     for (const Reminder &r : store.take_ended_timers(now)) {
-        Ended e;
-        e.id = r.id;
-        e.label = r.text;
-        e.end = r.due;
+        Fired f;
+        f.id = r.id;
+        f.label = r.text;
+        f.at = r.due;
         // Only a timer carried over from an earlier run can have ended unseen, while the app was
         // closed. One set in this run rings however late its end is noticed (the microphone was
         // open for a long time): the app has been here all along.
-        e.missed = r.carried && now - r.due >= kMissedAfter;
-        if (!e.missed) {
-            labels_.push_back(e.label);
+        f.missed = r.carried && now - r.due >= kMissedAfter;
+        if (!f.missed) {
+            show(f, now_ms);
             rings = true;
         }
-        out.push_back(e);
+        out.push_back(f);
     }
-    if (rings) {
-        until_ = now_ms + kRingMs;   // a timer joining a ring that is under way gets its full minute
-        if (!ringing_) {
-            ringing_ = true;
-            audio::Music::get().hold(audio::Music::kAlarm, true);
-        }
-        if (!quiet) {
-            // Each timer that rings starts the sound afresh, from its first burst: one that joins a
-            // ring under way gets a whole minute of sound too, not what is left of the first one's.
-            sounding_ = true;
-            if (sound_.start) sound_.start();
-        }
-    }
+    if (rings) ring(quiet);
     store.save_timers();             // the file, once the alarm is under way
     return out;
 }
 
+std::vector<Fired> Alarm::poll_reminders(time_t now, unsigned long now_ms, bool recording, bool quiet) {
+    std::vector<Fired> out;
+    if (recording) return out;       // a reminder waits rather than talking over the user
+    bool rings = false;
+    for (const Due &d : Store::get().take_due_alerts(now)) {
+        Fired f;
+        f.kind = d.alarm ? Fired::Kind::Alarm : Fired::Kind::Reminder;
+        f.id = d.id;
+        f.label = d.text;
+        f.at = d.at;
+        // As for a timer: only one set by an earlier run can have come due while the app was closed.
+        f.missed = d.carried && now - d.at >= kMissedAfter;
+        if (!f.missed) {
+            show(f, now_ms);
+            rings = rings || f.rings();
+        }
+        out.push_back(f);
+    }
+    if (rings) ring(quiet);
+    return out;
+}
+
+// On the banner from now on: one that joins it gets the banner's full time, and its ring's.
+void Alarm::show(const Fired &f, unsigned long now_ms) {
+    shown_.push_back(f);
+    showing_ = true;
+    until_ = now_ms + kRingMs;
+}
+
+// Something that rings has joined the banner: the music is held while the banner shows, and the sound
+// starts afresh, from its first burst: one that joins a ring under way gets a whole minute of sound
+// too, not what is left of the first one's.
+void Alarm::ring(bool quiet) {
+    if (!holding_) {
+        holding_ = true;
+        audio::Music::get().hold(audio::Music::kAlarm, true);
+    }
+    if (quiet) return;
+    sounding_ = true;
+    if (sound_.start) sound_.start();
+}
+
 bool Alarm::tick(unsigned long now_ms) {
-    if (!ringing_ || now_ms < until_) return false;
+    if (!showing_ || now_ms < until_) return false;
     stop();
     return true;
 }
 
-Alarm::Key Alarm::key(bool tab) {
-    if (!ringing_) return Key::None;
+Alarm::Key Alarm::key(bool tab, bool snooze, time_t now) {
+    if (!showing_) return Key::None;
+    bool snoozed = false;
+    if (snooze && !tab)
+        for (const Fired &f : shown_)
+            if (f.kind != Fired::Kind::Timer) {
+                Store::get().add_reminder(f.label, now + kSnoozeSeconds, "", f.kind == Fired::Kind::Alarm);
+                snoozed = true;
+            }
     stop();
-    return tab ? Key::Listen : Key::Silence;
+    return tab ? Key::Listen : snoozed ? Key::Snooze : Key::Done;
 }
 
 void Alarm::stop() {
@@ -550,11 +587,31 @@ void Alarm::stop() {
         sounding_ = false;
         if (sound_.stop) sound_.stop();
     }
-    if (ringing_) {
-        ringing_ = false;
+    if (holding_) {
+        holding_ = false;
         audio::Music::get().hold(audio::Music::kAlarm, false);
     }
-    labels_.clear();
+    showing_ = false;
+    shown_.clear();
+}
+
+std::string Alarm::title() const {
+    const size_t timers = static_cast<size_t>(
+        std::count_if(shown_.begin(), shown_.end(), [](const Fired &f) { return f.kind == Fired::Kind::Timer; }));
+    if (shown_.size() == 1)
+        return timers ? "Time's up" : shown_[0].kind == Fired::Kind::Alarm ? "Alarm" : "Reminder";
+    const std::string n = std::to_string(shown_.size());
+    return timers == shown_.size() ? n + " timers are up" : !timers ? n + " reminders" : n + " timers and reminders";
+}
+
+std::string Alarm::names() const {
+    std::string out;
+    for (const Fired &f : shown_) out += (out.empty() ? "" : ", ") + f.label;
+    return out;
+}
+
+bool Alarm::snoozes() const {
+    return std::any_of(shown_.begin(), shown_.end(), [](const Fired &f) { return f.kind != Fired::Kind::Timer; });
 }
 
 }  // namespace timers

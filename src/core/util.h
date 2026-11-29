@@ -82,7 +82,7 @@ bool parse_typed(const std::string &text, time_t &out);
 std::string spell_numeric_dates(const std::string &text);
 // Calendar arithmetic in the app's zone. make_local normalises out-of-range fields (day 32,
 // month 13), which is what stepping a date forward needs.
-struct LocalTime { int year = 0, month = 0, day = 0, hour = 0, minute = 0; };
+struct LocalTime { int year = 0, month = 0, day = 0, hour = 0, minute = 0, weekday = 0; };   // weekday: 0 = Sunday
 LocalTime local_fields(time_t t);
 time_t make_local(int year, int month, int day, int hour, int minute);
 int days_in_month(int year, int month);

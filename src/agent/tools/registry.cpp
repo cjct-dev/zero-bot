@@ -21,9 +21,7 @@
     X(calendar_update)  \
     X(calendar_delete)  \
     X(timer)            \
-    X(reminder_set)     \
-    X(reminder_list)    \
-    X(reminder_cancel)  \
+    X(reminder)         \
     X(memory_save)      \
     X(memory_delete)    \
     X(web_search)       \

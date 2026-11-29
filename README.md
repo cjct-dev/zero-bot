@@ -24,8 +24,8 @@ is built in.
 | What the camera sees | "What am I looking at?", "Translate this menu." |
 | Calendar | "Put dinner with Marta in my calendar for Friday at eight." |
 | Birthdays and repeating events | "Mum's birthday is the 14th of March.", "Bin collection every Tuesday at seven.", "How old will Dad be this year?" |
-| Timers | "The food needs to come out of the oven in 5 minutes.", "I want to study for an hour, set a timer.", "How long is left?", "Cancel the study timer." |
-| Reminders | "Remind me at 7 tomorrow to call the hotel." |
+| Timers | "The food needs to come out of the oven in 5 minutes.", "I want to study for an hour, set a timer.", "Remind me in 20 minutes to check the oven.", "How long is left?", "Cancel the study timer." |
+| Reminders and alarms | "Remind me at 7 tomorrow to call the hotel.", "Remind me every Tuesday at 7pm to put the bins out.", "Wake me at 7.", "What have I got tomorrow?" |
 | Things to remember | "Remember that I'm allergic to shellfish." |
 | A breathing exercise | "I'm feeling stressed.", "Help me wind down for ten minutes." |
 | Web search | "What time does the Louvre open on Sundays?" |
@@ -64,6 +64,7 @@ or both: with two, the second answers whenever the first cannot.
 | **fn**+**S** / **fn**+**D** | Volume down / up. **fn**+**A** mutes and unmutes. On the conversation screen, until **ENTER** starts typing, plain **S** / **D** and **A** do the same. |
 | **fn**+**U** / **fn**+**I** | Screen brightness down / up. |
 | Any key, screen off | Turns the screen back on, and does nothing else. |
+| **Z**, over a reminder's banner | Snooze it: it comes back in ten minutes. Any other key is done with it (see [Reminders and alarms](#reminders-and-alarms)). |
 | **fn**+**Q** / **fn**+**W** / **fn**+**E** | Music: pause or resume / previous track / next track. With a radio station on: pause or resume / previous station in your list / next station. On the conversation screen, until **ENTER** starts typing, plain **Q** / **W** / **E** do the same as **fn**+**Q** / **fn**+**W** / **fn**+**E**. |
 
 The bottom of the screen names the keys you need most; **H** lists the rest.
@@ -107,6 +108,29 @@ keeps working meanwhile: talking, typing, settings, music, the breathing exercis
   (as it can be when the device first goes online after starting).
 
 ![Two timers running](docs/screenshots/timer-two.png) ![A timer's alarm](docs/screenshots/timer-alarm.png)
+
+### Reminders and alarms
+
+A reminder is for a clock time or a date: "remind me at 7 tomorrow to call the hotel", "remind me on
+Friday at 6 to buy flowers". It can come round again: every day, every weekday (Monday to Friday),
+every week, month or year ("remind me every Tuesday at 7pm to put the bins out", "every weekday at 8
+remind me to take my pills"). An alarm is a reminder that rings: "wake me at 7", "set an alarm for
+6:45 tomorrow". Anything counted down from now, "remind me in 20 minutes to check the oven", is a
+[timer](#timers) named for what it is for.
+
+- **When one comes due** the screen lights up with a banner. An alarm rings as a timer's alarm does,
+  for up to a minute, with the music paused; any other reminder chimes and is spoken once (if spoken
+  replies are on). A calendar event's alert comes up on the same banner.
+- **Z** snoozes it: it comes back in ten minutes, an alarm ringing again. **Any other key** is done
+  with it; **TAB** is done with it and starts listening ("remind me again at 6"). Left alone, the
+  banner goes after a minute. A reminder that repeats moves on to its next time as it comes due,
+  whatever you press; one that does not is gone once it is done.
+- **Ask** "what reminders have I got?", "what have I got tomorrow?" (your calendar and reminders
+  together), "cancel my 7 o'clock alarm". *Settings → Your data → Reminders and timers* lists each
+  with when it next goes off and how often it repeats, to cancel one or all.
+- **Reminders only go off while the app is running.** One that came due while it was closed is
+  shown as missed when you open it again, and not rung or spoken, unless it came due less than two
+  minutes before; a repeating one then waits for its next time.
 
 ### Breathing exercise
 
@@ -244,7 +268,7 @@ settings from any page.
 |---|---|
 | Assistant | Language, vision, speech-to-text and text-to-speech models; voice; spoken replies on/off; fast replies; the assistant's name |
 | Device | Volume, brightness, screen off after, dynamic art, microphone gain, time zone, internet via phone, use phone when offline, microphone, flip camera image, home city and country, your name, date order, units |
-| Your data | Calendar (edit, add, delete, delete all), reminders and timers (cancel one or all), memory (edit, add, delete, forget everything), TV remote, smart home (devices by room, setting up, the Tapo account), music library, radio stations (what was read from your list, play one to try it), saved conversations (how many, delete them all; see [Diagnostics (temporary)](#diagnostics-temporary)), start a new conversation |
+| Your data | Calendar (edit, add, delete, delete all), reminders and timers (when each goes off and how often, cancel one or all), memory (edit, add, delete, forget everything), TV remote, smart home (devices by room, setting up, the Tapo account), music library, radio stations (what was read from your list, play one to try it), saved conversations (how many, delete them all; see [Diagnostics (temporary)](#diagnostics-temporary)), start a new conversation |
 | AI service | Address, API key, web search (each service's key, on or off, the order they are asked in, how each stands: working, key refused, allowance used up until when, resting after failures; its searches this month and what it last said is left, which Tavily can be asked for; today's searches), compress audio |
 | About | Status and connection test, the setup guide again, exit to launcher |
 | Keys | Every key and what it does (as **H** shows them) |
@@ -272,7 +296,7 @@ nothing more is drawn, and the backlight goes off. Music and the radio keep play
 it back on, exactly as it was (the chat, a settings page, text being typed), and does nothing else,
 so a stray press is harmless (**fn** or shift tapped on its own wakes it too). It stays on while
 you are talking, while a request is worked on or its answer spoken, during a breathing exercise
-and while a timer's alarm rings; an alarm or a reminder turns it on at once. If the app should
+and while the banner of a timer, an alarm or a reminder shows; each turns it on at once. If the app should
 crash while the screen is off or dimmed, the backlight is put back at the brightness you set.
 
 *Dynamic art* (under *Device*: on, off, or when plugged in; on by default) shows a moving picture of
@@ -295,7 +319,7 @@ to the other over 20 minutes. Which picture plays:
 
 The picture of what plays comes by itself after 20 seconds without a key, and any key takes you back
 to the conversation at once with a short dissolve, while the key does its own job too (**TAB** starts
-listening straight away). It never comes over settings, text being typed, the breathing exercise or a timer's alarm.
+listening straight away). It never comes over settings, text being typed, the breathing exercise or the banner of a timer, an alarm or a reminder.
 While it shows, the screen dims after 45 seconds as usual but does not go off at *Screen off
 after*; that costs a little battery, so *When plugged in* shows it only while the device is on
 USB power (charging or full), and *Off* leaves the conversation screen as it was, with what plays

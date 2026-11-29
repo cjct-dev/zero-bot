@@ -221,7 +221,7 @@ def main():
     check("a change waiting for a yes: '%s' is put to the user at once" % question,
           r.answers[:1] == [question] and r.withdrawn == 0, (r.answers, r.withdrawn))
     check("... and the yes switches the lamp, once", sets == 1 and r.answers[1:] == ["The desk lamp is on."], (sets, r.answers))
-    r = converse({"user": [["remind me", {"tool": "reminder_set", "args": {"text": "tea"}}]],
+    r = converse({"user": [["remind me", {"tool": "reminder", "args": {"action": "set", "text": "tea"}}]],
                   "after": [["ERROR", {"text": "Done, shall I do anything else?"}]],
                   "note": [["nothing has been done", {"text": "I could not set it: it needs a time."}]]}, ["remind me about tea"])
     check("'Done, shall I do anything else?' after a failed call is still withdrawn",
@@ -266,7 +266,7 @@ def main():
           (r.answers, len(r.requests)))
     r = converse({"user": [["say nothing", {"text": ""}]], "note": [["Your reply was empty", {"text": ""}]]}, ["say nothing"])
     check("empty twice: the user is told so rather than left with silence", r.answers == ["Sorry, I have no answer to that."], r.answers)
-    r = converse({"user": [["remind me", {"tool": "reminder_set", "args": {"text": "tea"}}]],
+    r = converse({"user": [["remind me", {"tool": "reminder", "args": {"action": "set", "text": "tea"}}]],
                   "after": [["ERROR", {"text": ""}]],
                   "note": [["Your reply was empty", {"text": ""}]]}, ["remind me about tea"])
     check("... and after a failed call it says something did not work", r.answers == ["Sorry, something I tried did not work."], r.answers)
@@ -277,7 +277,7 @@ def main():
     check("the service lost after a tool: said so, not silence", r.answers == [LOST] and r.errors, (r.answers, r.errors))
     check("... after trying it three times in all", len(r.requests) == 4, len(r.requests))
     timer = {"tool": "timer", "args": {"action": "start", "minutes": 5, "say": "Your timer is set for 5 minutes."}}
-    r = converse({"user": [["a reminder for tea", {"tools": [timer, {"tool": "reminder_set", "args": {"text": "tea"}}]}]],
+    r = converse({"user": [["a reminder for tea", {"tools": [timer, {"tool": "reminder", "args": {"action": "set", "text": "tea"}}]}]],
                   "after": [["ERROR", {"status": 500}]]}, ["set a timer for 5 minutes and a reminder for tea"])
     check("one call worked, one failed, then the service was lost: the user hears both",
           r.answers == ["Your timer is set for 5 minutes. Something I tried did not work, and I lost the connection to the AI service "

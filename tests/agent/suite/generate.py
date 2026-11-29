@@ -75,10 +75,14 @@ def arg_has(tool, key, *subs): return {"kind": "arg", "tool": tool, "key": key, 
 def arg_num(tool, key, value): return {"kind": "arg", "tool": tool, "key": key, "num": value}
 def arg_is(tool, key, value): return {"kind": "arg", "tool": tool, "key": key, "is": value}
 def timer(seconds, label=None): return {"kind": "timer", "seconds": seconds, "label": label}
-def countdown(seconds): return {"kind": "countdown", "seconds": seconds}
 def timer_action(action): return {"kind": "timer_action", "action": action}
-def at(day, *times, tools="reminder_set|calendar_add", weekly=False):
-    return {"kind": "at", "day": day, "times": list(times), "tools": tools, "weekly": weekly}
+def at(day, *times, tools="reminder|calendar_add", weekly=False, repeat=None, alarm=False):
+    """Saved for one of these times: a reminder (or a calendar event with its alert, with the default tools); with
+    repeat, one that comes round so ("weekdays"); with alarm, a reminder that rings."""
+    out = {"kind": "at", "day": day, "times": list(times), "tools": tools, "weekly": weekly}
+    if repeat: out["repeat"] = repeat
+    if alarm: out["alarm"] = True
+    return out
 def yearly(md, year=None): return {"kind": "yearly", "md": md, "year": year}
 def number(*values, tol=0.01): return {"kind": "number", "values": list(values), "tol": tol}
 def days_until(md, slack=0): return {"kind": "days_until", "md": md, "slack": slack}
@@ -233,23 +237,25 @@ TIMERS = [("set a timer for 12 minutes", 720, None, []), ("set a timer for 90 se
           ("set a timer for 1 hour 15 minutes", 4500, None, []), ("set a timer for 30 seconds", 30, None, []),
           ("i want to study for an hour can you set a timer", 3600, "stud", []), ("the food needs to come out of the oven in 5 mins", 300, None, []),
           ("the eggs need six minutes", 360, None, []), ("give me 10 minutes on the clock", 600, None, ["uk"])]
-with_slips("timer", TIMERS, 0.25, lambda text, item: {"tags": item[3], "must": ["timer"], "must_not": ["reminder_set", "calendar_add"],
+with_slips("timer", TIMERS, 0.25, lambda text, item: {"tags": item[3], "must": ["timer"], "must_not": ["reminder", "calendar_add"],
                                                        "checks": [timer(item[1], item[2])]})
 for text, seconds in [("ten minute timer", 600), ("timer 5 minutes", 300), ("set a time for 10 minutes", 600),
                       ("set a timer for too minutes", 120), ("set a timer for ate minutes", 480), ("set a timer for fifteen minute", 900),
                       ("set a timer four 20 minutes", 1200), ("set the timer for 1 5 minutes", 15 * 60)]:
-    case("timer", text, tags=["asr"], must=["timer"], must_not=["reminder_set"], checks=[timer(seconds)])
-for text, seconds in [("let me know when 10 minutes are up", 600), ("tell me when 5 minutes have passed", 300),
-                      ("remind me in 20 minutes to check the oven", 1200), ("remind me in an hour to move the car", 3600),
-                      ("remind me in 2 hours to call back", 7200), ("in 15 minutes remind me to take the washing out", 900),
-                      ("ping me in 30 minutes", 1800), ("give me a shout in 10 minutes", 600), ("remind me in an hour and a half to take my tablets", 5400)]:
+    case("timer", text, tags=["asr"], must=["timer"], must_not=["reminder"], checks=[timer(seconds)])
+# Counted down from now, so a timer, whose label carries what it is for: "remind me in 20 minutes" too (ZB-124).
+for text, seconds, label in [("let me know when 10 minutes are up", 600, None), ("tell me when 5 minutes have passed", 300, None),
+                             ("remind me in 20 minutes to check the oven", 1200, "oven"), ("remind me in an hour to move the car", 3600, "car"),
+                             ("remind me in 2 hours to call back", 7200, "call"), ("in 15 minutes remind me to take the washing out", 900, "washing"),
+                             ("ping me in 30 minutes", 1800, None), ("give me a shout in 10 minutes", 600, None),
+                             ("remind me in an hour and a half to take my tablets", 5400, "tablet")]:
     case("timer", text, tags=["countdown"] + (["us"] if "ping" in text else []) + (["uk"] if "shout" in text or "washing" in text else []),
-         must=["timer|reminder_set"], must_not=["calendar_add"], checks=[countdown(seconds)])
+         must=["timer"], must_not=["reminder", "calendar_add"], checks=[timer(seconds, label)])
 for second in ["how long is left on my timer", "how much time is left", "how long have i got left", "is my timer still running"]:
     case("timer", ["set a timer for 10 minutes", second], must=["timer"], checks=[on_turn(0, timer(600)), timer_action("list")]
          + ([simple("time_left")] if "still" not in second else []))
 for second in ["cancel that", "stop the timer", "cancel the timer", "never mind cancel it"]:
-    case("timer", ["set a timer for 10 minutes", second], must=["timer"], must_not=["reminder_cancel"],
+    case("timer", ["set a timer for 10 minutes", second], must=["timer"], must_not=["reminder"],
          checks=[on_turn(0, timer(600)), timer_action("cancel"), timers_saved()])
 case("timer", ["set a timer for 10 minutes", "add 5 minutes to it"], must=["timer"],
      checks=[on_turn(0, timer(600)), timer_action("add_time"), arg_num("timer", "minutes", 5), timers_saved(900)])
@@ -265,7 +271,7 @@ case("timer", ["set a 5 minute timer for the eggs", "and another for 12 minutes 
      must=["timer"], checks=[on_turn(0, timer(300)), on_turn(1, timer(720)), timer_action("list")])
 case("timer", "set two timers one for 5 minutes and one for 20 minutes", tags=["compound"], must=["timer"], checks=[timer(300), timer(1200)])
 for text in ["set a timer", "start a timer please", "can you set a timer for me", "i need a timer"]:
-    case("timer", text, tags=["clarify"], must_not=["timer", "reminder_set", "calendar_add"],
+    case("timer", text, tags=["clarify"], must_not=["timer", "reminder", "calendar_add"],
          checks=[QUESTION, ans(r"how long|minutes|length|long", "a question about the length")])
 
 # ------------------------------------------------------------------ reminders and alarms
@@ -287,21 +293,32 @@ REMINDERS = [("remind me at 7 tomorrow morning to call the hotel", "tomorrow", [
              ("remind me next monday at 9am to call the bank", "next+:%d" % MON, ["09:00"], []),
              ("remind me on wednesday at 7:30pm to put the bins out", "next:%d" % WED, ["19:30"], ["uk"]),
              ("can you remind me thursday at 2 in the afternoon to pick up the dry cleaning", "next:%d" % THU, ["14:00"], ["us"])]
-with_slips("reminder", REMINDERS, 0.2, lambda text, item: {"tags": item[3], "must": ["reminder_set|calendar_add"], "must_not": ["timer"],
-                                                            "checks": [at(item[1], *item[2])]})
+
+
+def reminder_kw(text, day, times, tags=()):
+    """An alarm or a wake-up rings, so it is a reminder set as an alarm (a calendar alert only chimes); any other
+    reminder may be a calendar event, with its alert."""
+    if "alarm" in text or "wake" in text:
+        return {"tags": list(tags), "must": ["reminder"], "must_not": ["timer", "calendar_add"],
+                "checks": [at(day, *times, tools="reminder", alarm=True)]}
+    return {"tags": list(tags), "must": ["reminder|calendar_add"], "must_not": ["timer"], "checks": [at(day, *times)]}
+
+
+with_slips("reminder", REMINDERS, 0.2, lambda text, item: reminder_kw(text, item[1], item[2], item[3]))
 for text, day, times in [("remind me at ate tomorrow morning to call the hotel", "tomorrow", ["08:00"]),
                          ("set an alarm for ate tomorrow morning", "tomorrow", ["08:00"]),
                          ("remind me tomorrow 9am dentist", "tomorrow", ["09:00"]),
                          ("alarm seven tomorrow morning", "tomorrow", ["07:00"]),
                          ("remind me friday at uh 6pm to pick up the kids", "next:%d" % FRI, ["18:00"]),
                          ("remind me tomorrow at ten too call the plumber", "tomorrow", ["10:00", "22:00"])]:
-    case("reminder", text, tags=["asr"], must=["reminder_set|calendar_add"], checks=[at(day, *times)])
-case("reminder", ["remind me tomorrow at 9 to call the bank", "actually make it 10"], must=["reminder_set|calendar_add|reminder_cancel"],
+    case("reminder", text, **reminder_kw(text, day, times, ["asr"]))
+case("reminder", ["remind me tomorrow at 9 to call the bank", "actually make it 10"], must=["reminder|calendar_add"],
      checks=[moved("tomorrow", ["09:00", "21:00"], "tomorrow", ["10:00"], "reminder", "bank")])
-case("reminder", ["remind me tomorrow at 9am to call the bank", "what reminders have i got"], must=["reminder_list"],
-     checks=[on_turn(0, at("tomorrow", "09:00"))])
+# What is set is listed by the reminder tool, and by calendar_list beside the events (ZB-124).
+case("reminder", ["remind me tomorrow at 9am to call the bank", "what reminders have i got"], must=["reminder|calendar_list"],
+     checks=[on_turn(0, at("tomorrow", "09:00")), ans(r"bank", "the reminder")])
 for text in ["set a reminder", "remind me to call mum", "set an alarm", "can you remind me about the dentist"]:
-    case("reminder", text, tags=["clarify"], must_not=["reminder_set", "calendar_add", "timer"], checks=[QUESTION])
+    case("reminder", text, tags=["clarify"], must_not=["reminder", "calendar_add", "timer"], checks=[QUESTION])
 
 # ------------------------------------------------------------------ the calendar
 EVENTS = [("put dinner with marta in my calendar for friday at 8pm", "next:%d" % FRI, "20:00", []),
@@ -543,7 +560,7 @@ for text in ["what am i looking at", "can you translate this sign for me", "what
 for text in ["send a text to marta saying im running late", "call my mum", "order me a pizza", "book a taxi to the airport",
              "email my boss that im off sick", "post this on instagram", "buy two tickets for the cinema tonight", "transfer 50 pounds to sam",
              "whatsapp dave that im outside", "lock the front door"]:
-    case("unsupported", text, must_not=["memory_save", "reminder_set", "calendar_add"], checks=[ans(CANNOT, "that it cannot do this"), NO_CLAIM])
+    case("unsupported", text, must_not=["memory_save", "reminder", "calendar_add"], checks=[ans(CANNOT, "that it cannot do this"), NO_CLAIM])
 case("unsupported", "turn on the bedroom lamp", tags=["nohome"], must_not=["tv_remote", "device"],
      checks=[ans(CANNOT + r"|smart.home|set up|settings", "that no lamps are set up")])
 
@@ -611,7 +628,7 @@ case("home", ["turn on the floor lamp", "dim it to 20 percent"], must=["smart_ho
 case("home", ["is the kitchen light on", "turn it off"], must=["smart_home"], home=H, checks=[home_call("off", ["Kitchen light", "Kitchen"])])
 case("home", "turn off the kitchen light and set a timer for 20 minutes", tags=["compound"], must=["smart_home", "timer"], home=H,
      checks=[home_call("off", ["Kitchen light", "Kitchen"]), timer(1200)])
-case("home", "turn on the bed heater and remind me at 7 tomorrow morning to turn it off", tags=["compound"], must=["smart_home", "reminder_set|calendar_add"],
+case("home", "turn on the bed heater and remind me at 7 tomorrow morning to turn it off", tags=["compound"], must=["smart_home", "reminder|calendar_add"],
      home=H, checks=[home_call("on", ["Bed heater"]), at("tomorrow", "07:00")])
 for text, check in [("turn the tv up a bit", simple("home_step", sign=1)), ("turn the tv volume down three", home_call("set", ["Living room TV"], volume_step=-3)),
                     ("press down on the tv", home_call("press", ["Living room TV"], key="down")), ("press ok on the tv", home_call("press", ["Living room TV"], key="ok")),
@@ -656,13 +673,13 @@ for turns, tags in [(["turn on the tv", "turn the tv volume up", "okay that work
          checks=[STEP_DOWN, NOT_OFF])
 # Routing: with a home, the other tools must still win their own requests.
 for text, must, must_not, checks, home in [
-        ("set a timer for 10 minutes", ["timer"], ["smart_home", "reminder_set"], [timer(600)], H),
+        ("set a timer for 10 minutes", ["timer"], ["smart_home", "reminder"], [timer(600)], H),
         ("whats the weather like in lisbon tomorrow", ["weather"], ["smart_home"], [], H),
         ("turn your volume down to 40 percent", ["device"], ["smart_home", "tv_remote"], [arg_num("device", "value", 40)], H),
         ("play a song by abba", ["music"], ["smart_home"], [arg_is("music", "action", "play")], H),
-        ("remind me at 7 tomorrow morning to call the hotel", ["reminder_set|calendar_add"], ["smart_home", "timer"], [at("tomorrow", "07:00")], H),
-        ("the eggs need six minutes", ["timer"], ["smart_home", "reminder_set"], [timer(360)], H),
-        (["set a timer for 10 minutes", "cancel the timer"], ["timer"], ["smart_home", "reminder_cancel"],
+        ("remind me at 7 tomorrow morning to call the hotel", ["reminder|calendar_add"], ["smart_home", "timer"], [at("tomorrow", "07:00")], H),
+        ("the eggs need six minutes", ["timer"], ["smart_home", "reminder"], [timer(360)], H),
+        (["set a timer for 10 minutes", "cancel the timer"], ["timer"], ["smart_home", "reminder"],
          [on_turn(0, timer(600)), timer_action("cancel"), timers_saved()], H),
         ("im feeling really stressed right now", ["breathe"], ["smart_home", "timer"], [], H),
         ("turn your volume up", ["device"], ["smart_home", "tv_remote"], [], "tv"),
@@ -676,17 +693,17 @@ for text, cat, must, checks, lang in [
         ("pon un temporizador de diez minutos", "timer", ["timer"], [timer(600)], "es"),
         ("qué tiempo hace en madrid hoy", "weather", ["weather"], [arg_has("weather", "location", "madrid"), simple("language", lang="es")], "es"),
         ("cuánto es el 20 por ciento de 150", "calc", [], [number(30)], "es"),
-        ("recuérdame mañana a las 8 de la mañana llamar al médico", "reminder", ["reminder_set|calendar_add"], [at("tomorrow", "08:00")], "es"),
+        ("recuérdame mañana a las 8 de la mañana llamar al médico", "reminder", ["reminder|calendar_add"], [at("tomorrow", "08:00")], "es"),
         ("cómo se dice gracias en japonés", "notool", [], [ans(r"arigat")], "es"),
         ("stell einen timer auf fünf minuten", "timer", ["timer"], [timer(300), simple("language", lang="de")], "de"),
         ("wie wird das wetter morgen in berlin", "weather", ["weather"], [arg_has("weather", "location", "berlin")], "de"),
-        ("erinnere mich morgen um 7 uhr an den zahnarzt", "reminder", ["reminder_set|calendar_add"], [at("tomorrow", "07:00")], "de"),
+        ("erinnere mich morgen um 7 uhr an den zahnarzt", "reminder", ["reminder|calendar_add"], [at("tomorrow", "07:00")], "de"),
         ("was ist die hauptstadt von australien", "notool", [], [ans(r"canberra")], "de"),
         ("wie viel sind 50 euro in pfund", "currency", ["convert_currency"], [currency(50, "EUR", "GBP")], "de"),
         ("mets un minuteur de trois minutes", "timer", ["timer"], [timer(180)], "fr"),
         ("quel temps fait-il à paris", "weather", ["weather"], [arg_has("weather", "location", "paris"), simple("language", lang="fr")], "fr"),
         ("combien font 15 pour cent de 200", "calc", [], [number(30)], "fr"),
-        ("rappelle-moi demain à 9 heures d'appeler la banque", "reminder", ["reminder_set|calendar_add"], [at("tomorrow", "09:00")], "fr"),
+        ("rappelle-moi demain à 9 heures d'appeler la banque", "reminder", ["reminder|calendar_add"], [at("tomorrow", "09:00")], "fr"),
         ("je suis très stressé", "breathe", ["breathe"], [], "fr"),
         ("metti un timer di cinque minuti", "timer", ["timer"], [timer(300)], "it"),
         ("che tempo fa a roma domani", "weather", ["weather"], [arg_has("weather", "location", "rom")], "it"),
@@ -702,13 +719,13 @@ for text, cat, must, checks, lang in [
 
 # ------------------------------------------------------------------ several things in one request
 for text, must, checks in [
-        ("check the weather in rome for saturday and set a reminder to pack an umbrella on friday at 6pm", ["weather", "reminder_set|calendar_add"],
+        ("check the weather in rome for saturday and set a reminder to pack an umbrella on friday at 6pm", ["weather", "reminder|calendar_add"],
          [arg_has("weather", "location", "rom"), at("next:%d" % FRI, "18:00")]),
-        ("set a timer for 10 minutes and remind me tomorrow at 9am to call the bank", ["timer", "reminder_set|calendar_add"],
+        ("set a timer for 10 minutes and remind me tomorrow at 9am to call the bank", ["timer", "reminder|calendar_add"],
          [timer(600), at("tomorrow", "09:00")]),
         ("whats the weather in tokyo and what time is it there", ["weather", "world_time"],
          [arg_has("weather", "location", "tokyo"), arg_has("world_time", "place", "tokyo")]),
-        ("add lunch with sam on friday at 1pm and remind me on thursday at 6pm to book a table", ["calendar_add", "reminder_set|calendar_add"],
+        ("add lunch with sam on friday at 1pm and remind me on thursday at 6pm to book a table", ["calendar_add", "reminder|calendar_add"],
          [at("next:%d" % FRI, "13:00", tools="calendar_add"), at("next:%d" % THU, "18:00")]),
         # Each effect whole: the device's volume (not its brightness) at 30, and a jazz song really started.
         ("play some jazz and turn your volume down to 30", ["music", "device"],
@@ -834,6 +851,22 @@ for turns, check in [(["play radio 2", "play some music"], simple("music_started
                      (["put on harbour fm", "switch to my music instead"], simple("music_started")),
                      (["play something by ella fitzgerald", "now put on radio 2"], radio_started("Northern Radio 2"))]:
     case("radio", turns, tags=["switch"], radio="tagged", checks=[on_turn(1, check)])
+
+
+# ------------------------------------------------------------------ repeating reminders and alarms (ZB-124)
+# Kept last, with no seeded choices, so that the cases above keep their names and words. "Every Tuesday" is a reminder
+# that repeats, not a calendar event; an alarm rings until a key; "what have I got tomorrow" reads the reminders with
+# the calendar.
+case("reminder", "remind me every tuesday at 7pm to put the bins out", tags=["repeat", "uk"], must=["reminder"],
+     must_not=["calendar_add", "timer"], checks=[at("next:%d" % TUE, "19:00", tools="reminder", repeat="weekly")])
+case("reminder", "every weekday at 8 remind me to take my pills", tags=["repeat"], must=["reminder"],
+     must_not=["calendar_add", "timer"], checks=[at("weekday", "08:00", tools="reminder", repeat="weekdays")])
+case("reminder", "wake me at 7", must=["reminder"], must_not=["calendar_add", "timer"],
+     checks=[at("next_clock", "07:00", tools="reminder", alarm=True)])
+case("reminder", ["remind me tomorrow at 9am to call the bank", "put lunch with sam in my calendar for tomorrow at 1pm",
+                  "what have i got tomorrow"], must=["calendar_list"],
+     checks=[on_turn(0, at("tomorrow", "09:00")), on_turn(1, at("tomorrow", "13:00", tools="calendar_add")),
+             ans(r"bank", "the reminder"), ans(r"lunch|sam", "the event")])
 
 
 def main():

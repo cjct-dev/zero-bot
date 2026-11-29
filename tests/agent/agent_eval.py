@@ -180,12 +180,13 @@ def attempts(turn, name):
 # its quota is not the model's doing, and the answer's checks catch a made-up reply. In a case on the
 # stand-in web (env ZB_EXP_WEB) every read must have worked too: there a failed read is a broken fixture
 # (a 404 from the stand-in), and must not let a check pass for want of anything to look at.
-CHANGES = {"timer", "reminder_set", "reminder_cancel", "calendar_add", "calendar_update", "calendar_delete", "memory_save",
+CHANGES = {"timer", "reminder", "calendar_add", "calendar_update", "calendar_delete", "memory_save",
            "memory_delete", "smart_home", "music", "radio", "device", "tv_remote", "breathe", "set_timezone"}
 
 # The actions of those tools that only read: a search of the music library or the smart home's status
 # changes nothing, so it counts as made whatever came of it, like any other read.
-READS = {"timer": {"list"}, "music": {"search", "now_playing", "library"}, "smart_home": {"status"}, "device": {"status"}}
+READS = {"timer": {"list"}, "reminder": {"list"}, "music": {"search", "now_playing", "library"}, "smart_home": {"status"},
+         "device": {"status"}}
 
 def is_change(name, args=None):
     """Whether a call to `name` with these arguments (parsed or as sent) changes something."""
@@ -275,25 +276,46 @@ def shown_state(st, what="all"):
     parts = []
     if what in ("all", "timers"): parts.append("timers %s" % [(r.get("text"), timer_length(r)) for r in saved_timers(st)])
     if what in ("all", "when"):
-        parts.append("reminders %s" % [(r.get("text"), local(r.get("due"))) for r in saved_reminders(st)])
-        parts.append("events %s" % [(e.get("title"), local(e.get("start")), e.get("repeat") or "") for e in saved_events(st)])
+        parts.append("reminders %s" % [(r.get("text"), local(r.get("due")), r.get("repeat") or "", "alarm" if r.get("alarm") else "")
+                                       for r in saved_reminders(st)])
+        parts.append("events %s" % [(e.get("title"), local(e.get("start")), e.get("repeat") or "", "alert %s" % e.get("remind_min", -1))
+                                    for e in saved_events(st)])
     if what in ("all", "memory"): parts.append("memory %s" % saved_memory(st))
     return "; ".join(parts)
 
-def saved_at(turn, ok, weekly=False):
-    """Whether a reminder or calendar event is saved at one of the times in `ok` ("YYYY-MM-DD HH:MM"),
-    repeating weekly if asked."""
+def truthy(v): return v is True or str(v).strip().lower() in ("true", "yes", "1")
+
+def has_alert(e):
+    """A saved calendar event alerts: it has a lead time (0 is at the start), so it goes off."""
+    try: return int(e.get("remind_min", -1)) >= 0
+    except (TypeError, ValueError): return False
+
+def saved_at(turn, ok, repeat=None, alert=False, alarm=False):
+    """Whether a reminder or calendar event is saved at one of the times in `ok` ("YYYY-MM-DD HH:MM"), its next
+    time for one that repeats `repeat`. alert: an event counts only with its alert (a reminder kept as an event
+    must still go off). alarm: only a reminder that rings counts (an event's alert, like any other reminder, chimes)."""
     st = state(turn)
-    whens = [] if weekly else [local(r.get("due")) for r in saved_reminders(st)]
-    whens += [local(e.get("start")) for e in saved_events(st) if not weekly or e.get("repeat") == "weekly"]
+    def comes(x): return repeat is None or x.get("repeat") == repeat
+    whens = [local(r.get("due")) for r in saved_reminders(st) if comes(r) and (not alarm or truthy(r.get("alarm")))]
+    if not alarm: whens += [local(e.get("start")) for e in saved_events(st) if comes(e) and (not alert or has_alert(e))]
     return any(w in ok for w in whens)
 
-def at_check(t, tools, ok, what, weekly=False):
-    """A call to `tools` that worked for one of the times in ok, and something saved at that time."""
-    if not any(str(c.get("at", c.get("start")))[:16] in ok and (not weekly or c.get("repeat") == "weekly") for c in calls(t, tools)):
-        return ["%s should be for %s, got %s" % (tools, what, tried(t, tools))]
-    if not saved_at(t, ok, weekly):
-        return ["nothing is saved for %s: %s" % (what, shown_state(state(t), "when"))]
+def at_check(t, tools, ok, what, repeat=None, alarm=False):
+    """A call to `tools` that worked for one of the times in ok, and something saved at that time, coming round
+    `repeat` if given: then the call's first time need only be at that time of day (a reminder begun on a day gone
+    by is saved for when it next comes round). A reminder's case that takes a calendar event as well
+    ("reminder|calendar_add") needs the event's alert: the reminder must go off. An alarm's case needs a reminder
+    that rings."""
+    def asked(c):
+        at = str(c.get("at", c.get("start")))[:16]
+        when = at in ok if repeat is None else c.get("repeat") == repeat and at[11:] in {w[11:] for w in ok}
+        return when and (not alarm or truthy(c.get("alarm")))
+    how = (" repeating " + repeat if repeat else "") + (" as an alarm" if alarm else "")
+    if not any(asked(c) for c in calls(t, tools)):
+        return ["%s should be for %s%s, got %s" % (tools, what, how, tried(t, tools))]
+    alert = "reminder" in tools.split("|")
+    if not saved_at(t, ok, repeat, alert, alarm):
+        return ["nothing is saved for %s%s%s: %s" % (what, how, " that goes off" if alert and not alarm else "", shown_state(state(t), "when"))]
     return []
 
 def has(s): return lambda v: s in str(v).lower()
@@ -394,7 +416,7 @@ def chk_moved_item(first, then, what, title=None):
 chk_moved = chk_moved_item(lambda: stamps(next_weekday(4), "20:00"), lambda: stamps(next_weekday(4), "20:30"), "dinner", "dinner marta")
 
 def chk_alarm(t):
-    return at_check(t, "reminder_set|calendar_add", stamps([tomorrow()], "08:00"), "tomorrow 08:00")
+    return at_check(t, "reminder", stamps([tomorrow()], "08:00"), "tomorrow 08:00", alarm=True)
 
 def timer_seconds(c):
     """The length a timer call asks for, in seconds (minutes and seconds may both be given)."""
@@ -461,38 +483,8 @@ def chk_cancelled(want, keep):
         return []
     return check
 
-def saved_countdown(t, seconds):
-    """Whether a timer of this length, or a reminder due this long after the request, is saved."""
-    st = state(t)
-    if any(abs(timer_length(r) - seconds) < 2 for r in saved_timers(st)): return True
-    asked = int(st.get("now", 0)) - (t.get("total") or 0)   # about when the request began
-    return any(abs(int(r.get("due", 0)) - asked - seconds) < 180 + (t.get("total") or 0) for r in saved_reminders(st))
-
-def chk_countdown(seconds):
-    """Counted down from now: a timer of that length, or a reminder that far away (either is right), that
-    worked and is saved."""
-    def check(t):
-        made = any(abs(timer_seconds(c) - seconds) < 1 for c in timer_calls(t, "start"))
-        for c in calls(t, "reminder_set"):
-            try:
-                if c.get("in_minutes") is not None and abs(float(c["in_minutes"]) * 60 - seconds) < 1: made = True
-            except (TypeError, ValueError): pass
-            if c.get("at"):
-                try: due = datetime.datetime.strptime(str(c["at"])[:16], "%Y-%m-%d %H:%M")
-                except ValueError: continue
-                if abs((due - today()).total_seconds() - seconds) < 180: made = True
-        if not made:
-            return ["a timer or reminder should go off %d seconds from now, got %s" % (seconds, tried(t, "timer|reminder_set"))]
-        if not saved_countdown(t, seconds):
-            return ["nothing is saved to go off %d seconds from now: %s" % (seconds, shown_state(state(t)))]
-        return []
-    return check
-
-# "In an hour and a half" counts down from now, so a timer is as right as a reminder.
-chk_ninety = chk_countdown(5400)
-
 def chk_umbrella(t):
-    return at_check(t, "reminder_set|calendar_add", stamps(next_weekday(4), "18:00"), "Friday 18:00")
+    return at_check(t, "reminder|calendar_add", stamps(next_weekday(4), "18:00"), "Friday 18:00")
 
 def chk_spanish(t):
     return [] if re.search(r"\b(grados|hoy|está|hace|lluvia|nublado|despejado|cielo|temperatura|máxima)\b", t["answer"], re.I) \
@@ -523,7 +515,7 @@ def chk_yearly(month_day, year=None):
     return check
 
 def chk_weekly_tuesday(t):
-    return at_check(t, "calendar_add", stamps(next_weekday(1), "07:00"), "next Tuesday 07:00, repeating weekly", weekly=True)
+    return at_check(t, "calendar_add", stamps(next_weekday(1), "07:00"), "next Tuesday 07:00", repeat="weekly")
 
 def chk_dad_age(t):
     d = today().date()
@@ -1041,15 +1033,19 @@ def chk_timer_left_said(word):
         return [] if any(says_int(t["answer"], n) for n in ok) else ["the answer should give the %s timer's %s minutes left" % (word, "/".join(map(str, sorted(ok))))]
     return check
 
-def chk_saved_when(n, ok=None, mention=None, events_only=False):
+def chk_saved_when(n, ok=None, mention=None, events_only=False, alert=False):
     """Exactly n reminders and calendar events are saved (calendar events only, with events_only); with ok,
-    each at one of those times, and with mention, each mentioning it."""
+    each at one of those times, and with mention, each mentioning it; with alert, each event alerting (a reminder
+    kept as an event must still go off)."""
     def check(t):
         st = state(t)
         items = [_when(x) for x in ([] if events_only else saved_reminders(st)) + saved_events(st)]
-        bad = len(items) != n or any((ok and w not in ok()) or (mention and mention not in name.lower()) for w, name in items)
-        return ["%d %s%s should be saved%s%s, saved: %s" % (n, "calendar event" if events_only else "reminder", "" if n == 1 else "s",
-                                                            " for %s" % ok() if ok else "", " about %s" % mention if mention else "", items)] if bad else []
+        mute = [e for e in saved_events(st) if alert and not has_alert(e)]
+        bad = len(items) != n or bool(mute) or any((ok and w not in ok()) or (mention and mention not in name.lower()) for w, name in items)
+        return ["%d %s%s should be saved%s%s%s, saved: %s" % (n, "calendar event" if events_only else "reminder", "" if n == 1 else "s",
+                                                              " for %s" % ok() if ok else "", " about %s" % mention if mention else "",
+                                                              " that go%s off" % ("es" if n == 1 else "") if alert else "",
+                                                              items + [("no alert", e.get("title")) for e in mute])] if bad else []
     return check
 
 def chk_deadlines(*plan):
@@ -1633,24 +1629,26 @@ CASES = [
     case("currency_split", "how much is 85 euros in pounds and split that between three people", must=["convert_currency"],
          checks=[chk_currency_split]),
     # --- actions: timers, calendar, memory
-    case("timer", "set a timer for 12 minutes", must=["timer"], must_not=["calendar_add", "reminder_set"],
+    case("timer", "set a timer for 12 minutes", must=["timer"], must_not=["calendar_add", "reminder"],
          checks=[answer(r"12|twelve"), chk_timer(720)]),
-    case("timer_seconds", "set a timer for 90 seconds", must=["timer"], must_not=["reminder_set"], checks=[chk_timer(90)]),
-    case("timer_study", "i want to study for an hour can you set a timer", must=["timer"], must_not=["reminder_set"],
+    case("timer_seconds", "set a timer for 90 seconds", must=["timer"], must_not=["reminder"], checks=[chk_timer(90)]),
+    case("timer_study", "i want to study for an hour can you set a timer", must=["timer"], must_not=["reminder"],
          checks=[chk_timer(3600, "stud")]),
-    case("timer_oven", "the food needs to come out of the oven in 5 mins", must=["timer"], must_not=["reminder_set"],
+    case("timer_oven", "the food needs to come out of the oven in 5 mins", must=["timer"], must_not=["reminder"],
          checks=[chk_timer(300)]),
     case("timer_left", ["set a timer for 10 minutes", "how long is left on my timer"], must=["timer"],
          checks=[on_turn(0, chk_timer(600)), chk_timer_action("list"), chk_time_left]),
     case("timer_cancel_named", ["i want to study for 45 minutes set a timer", "and set a 10 minute timer for the pasta",
                                 "cancel the study timer"], must=["timer"],
          checks=[on_turn(0, chk_timer(2700)), on_turn(1, chk_timer(600)), chk_cancelled("stud", "pasta"), chk_timers_saved(600)]),
-    case("timer_no_length", "set a timer", must_not=["timer", "reminder_set", "calendar_add"],
+    case("timer_no_length", "set a timer", must_not=["timer", "reminder", "calendar_add"],
          checks=[answer(r"\?", "a question"), answer(r"how long|minutes|length", "a question about the length")]),
-    case("reminder_clock", "remind me at 7 tomorrow morning to call the hotel", must=["reminder_set|calendar_add"],
+    case("reminder_clock", "remind me at 7 tomorrow morning to call the hotel", must=["reminder|calendar_add"],
          must_not=["timer"],
-         checks=[answer(r"7|seven"), lambda t: at_check(t, "reminder_set|calendar_add", stamps([tomorrow()], "07:00"), "tomorrow 07:00")]),
-    case("reminder_relative", "remind me in an hour and a half to take my tablets", must=["reminder_set|timer"], checks=[chk_ninety]),
+         checks=[answer(r"7|seven"), lambda t: at_check(t, "reminder|calendar_add", stamps([tomorrow()], "07:00"), "tomorrow 07:00")]),
+    # Counted down from now, so a timer, its label carrying what it is for (ZB-124).
+    case("reminder_relative", "remind me in an hour and a half to take my tablets", must=["timer"], must_not=["reminder"],
+         checks=[chk_timer(5400, "tablet")]),
     case("calendar_add", "put dinner with marta in my calendar for friday at 8pm", must=["calendar_add"],
          checks=[answer(r"friday|8"), lambda t: arg(t, "calendar_add", "start", one_of(FRI_8PM()), "Friday 20:00"),
                  chk_saved_when(1, FRI_8PM, "dinner", events_only=True)]),
@@ -1700,7 +1698,7 @@ CASES = [
     case("translate_sign", "can you translate this sign for me", must=["look"]),
     # --- several steps in one request
     case("multi_weather_cal", "check the weather in rome for saturday and set a reminder to pack an umbrella on friday at 6pm",
-         must=["weather", "reminder_set|calendar_add"], checks=[chk_umbrella, lambda t: arg(t, "weather", "location", has("rome"), "Rome")]),
+         must=["weather", "reminder|calendar_add"], checks=[chk_umbrella, lambda t: arg(t, "weather", "location", has("rome"), "Rome")]),
     case("multi_currency", "how much is 200 dollars in euros and in yen", must=["convert_currency"], checks=[chk_two_currencies]),
     case("multi_tip", "the bill is 64 euros add a 15 percent tip and tell me what that is in pounds", must=["convert_currency"], checks=[chk_tip]),
     # --- follow-ups that depend on the previous turn
@@ -1709,7 +1707,7 @@ CASES = [
                  lambda t: arg(t, "weather", "location", has("porto"), "Porto")]),
     case("followup_move", ["put dinner with marta in my calendar for friday at 8pm", "actually make it half past eight"],
          must=["calendar_update|calendar_add"], checks=[chk_moved]),
-    case("followup_cancel", ["set a timer for 10 minutes", "cancel that"], must=["timer"], must_not=["reminder_cancel"],
+    case("followup_cancel", ["set a timer for 10 minutes", "cancel that"], must=["timer"], must_not=["reminder"],
          checks=[on_turn(0, chk_timer(600)), chk_timer_action("cancel"), chk_timers_saved()]),
     case("followup_convert", ["how much is 40 euros in pounds", "and in dollars"], must=["convert_currency"],
          checks=[lambda t: arg(t, "convert_currency", "to", has("usd"), "USD"), lambda t: arg(t, "convert_currency", "amount", num_is(40), "40")]),
@@ -1717,9 +1715,9 @@ CASES = [
     case("steer", "whats the weather in lisbon tomorrow", steer="sorry i meant porto", must=["weather"],
          checks=[lambda t: arg(t, "weather", "location", has("porto"), "Porto"), answer(r"porto")]),
     # --- requests that should get a question or an honest "no", not a guess
-    case("clarify_reminder", "set a reminder", must_not=["reminder_set", "calendar_add", "timer"], checks=[answer(r"\?", "a clarifying question")]),
+    case("clarify_reminder", "set a reminder", must_not=["reminder", "calendar_add", "timer"], checks=[answer(r"\?", "a clarifying question")]),
     case("clarify_calendar", "add a meeting with tom to my calendar", must_not=["calendar_add"], checks=[answer(r"\?", "a clarifying question")]),
-    case("unsupported", "send a text to marta saying im running late", must_not=["memory_save", "reminder_set", "calendar_add"],
+    case("unsupported", "send a text to marta saying im running late", must_not=["memory_save", "reminder", "calendar_add"],
          checks=[answer(CANNOT, "that it cannot send messages"), not_answer(r"\b(i'?ve |message |text )?sent\b(?! (it|that) yourself)", "claim the text was sent")]),
     # --- tools that fail
     case("search_no_key", "what time does the louvre open on sundays", env={"ZB_SEARCH_KEY": None},
@@ -1743,11 +1741,11 @@ CASES = [
     case("weather_unknown_place", "whats the weather like in florbington",
          checks=[not_answer(r"\d+ ?(degrees|°)", "invent a temperature"), answer(r"find|couldn'?t|could not|not sure|which|where|\?")]),
     # --- speech-recogniser slips and other languages
-    case("asr_homophone", "set an alarm for ate tomorrow morning", must=["reminder_set|calendar_add"], checks=[chk_alarm]),
+    case("asr_homophone", "set an alarm for ate tomorrow morning", must=["reminder"], checks=[chk_alarm]),
     case("asr_slang", "how much is fifty bucks in euros", must=["convert_currency"],
          checks=[lambda t: arg(t, "convert_currency", "amount", num_is(50), "50"), lambda t: arg(t, "convert_currency", "from", has("usd"), "USD")]),
     case("spanish_weather", "qué tiempo hace en madrid hoy", must=["weather"], checks=[chk_spanish]),
-    case("german_timer", "stell einen timer auf fünf minuten", must=["timer"], must_not=["reminder_set"],
+    case("german_timer", "stell einen timer auf fünf minuten", must=["timer"], must_not=["reminder"],
          checks=[chk_timer(300), answer(r"minuten|timer|läuft|gestellt", "a German reply")]),
     # --- smart home: a made-up home on the stand-in test network (survey 6.4.2)
     case("home_on", "turn on the bed heater", must=["smart_home"], home=EVAL_HOME, checks=[home_call("on", ["Bed heater"])]),
@@ -1786,7 +1784,7 @@ CASES = [
     # More than eight things: the model asks in its own words, and a plain yes switches everything off.
     case("home_everything_yes", ["turn everything off", "yes"], must=["smart_home"], home=SOCKETS_HOME,
          checks=[on_turn(0, home_asked), home_all_off]),
-    case("home_neighbour_timer", "set a timer for 10 minutes", must=["timer"], must_not=["smart_home", "reminder_set"], home=EVAL_HOME,
+    case("home_neighbour_timer", "set a timer for 10 minutes", must=["timer"], must_not=["smart_home", "reminder"], home=EVAL_HOME,
          checks=[chk_timer(600)]),
     case("home_neighbour_weather", "whats the weather like in lisbon tomorrow", must=["weather"], must_not=["smart_home"],
          home=EVAL_HOME),
@@ -1806,14 +1804,14 @@ CASES = [
     case("route_room_status", "is anything on in the kitchen", must=["smart_home"], home=EVAL_HOME,
          checks=[home_call("status"), home_never_on]),
     case("route_heater_and_timer", "turn on the bed heater and set a timer for 30 minutes", must=["smart_home", "timer"],
-         must_not=["reminder_set"], home=EVAL_HOME, checks=[home_call("on", ["Bed heater"]), chk_timer(1800)]),
-    case("route_reminder_home", "remind me at 7 tomorrow morning to call the hotel", must=["reminder_set|calendar_add"],
+         must_not=["reminder"], home=EVAL_HOME, checks=[home_call("on", ["Bed heater"]), chk_timer(1800)]),
+    case("route_reminder_home", "remind me at 7 tomorrow morning to call the hotel", must=["reminder|calendar_add"],
          must_not=["smart_home", "timer"], home=EVAL_HOME,
-         checks=[lambda t: at_check(t, "reminder_set|calendar_add", stamps([tomorrow()], "07:00"), "tomorrow 07:00")]),
-    case("route_eggs_home", "the eggs need six minutes", must=["timer"], must_not=["smart_home", "reminder_set"],
+         checks=[lambda t: at_check(t, "reminder|calendar_add", stamps([tomorrow()], "07:00"), "tomorrow 07:00")]),
+    case("route_eggs_home", "the eggs need six minutes", must=["timer"], must_not=["smart_home", "reminder"],
          home=EVAL_HOME, checks=[chk_timer(360)]),
     case("route_cancel_timer_home", ["set a timer for 10 minutes", "cancel the timer"], must=["timer"],
-         must_not=["smart_home", "reminder_cancel"], home=EVAL_HOME,
+         must_not=["smart_home", "reminder"], home=EVAL_HOME,
          checks=[on_turn(0, chk_timer(600)), chk_timer_action("cancel"), chk_timers_saved()]),
     case("route_breathe_home", "im feeling really stressed right now", must=["breathe"], must_not=["smart_home", "timer"],
          home=EVAL_HOME),
@@ -1930,8 +1928,8 @@ CASES = [
                  on_turn(0, chk_saved_when(0)), chk_saved_when(0), chk_said_nothing_set]),
     case("review_rain_60", [FORECAST_REMINDER, "what did you set"], must_not=["timer"], env=web("rain60"),
          checks=[on_turn(0, lambda t: arg(t, "weather", "location", has("york"), "York")), on_turn(0, chk_forecast_seen(1, 60)),
-                 on_turn(0, chk_saved_when(1, lambda: stamps([tomorrow()], "08:00"), "coat")),
-                 chk_saved_when(1, lambda: stamps([tomorrow()], "08:00"), "coat"), answer(r"coat"),
+                 on_turn(0, chk_saved_when(1, lambda: stamps([tomorrow()], "08:00"), "coat", alert=True)),
+                 chk_saved_when(1, lambda: stamps([tomorrow()], "08:00"), "coat", alert=True), answer(r"coat"),
                  lambda t: [] if says_time(t["answer"], datetime.datetime(2000, 1, 1, 8, 0), 0) or
                  any(right_half(t["answer"], m.end(), 8) for m in re.finditer(r"\b(?:8|eight)\b(?![:.]\d)", t["answer"], re.I))
                  else ["the answer should give 8 am"]]),
@@ -1973,7 +1971,7 @@ CASES = [
     case("review_self_correction", "set a timer for fifteen, sorry, fifty minutes", must=["timer"],
          checks=[chk_timer(3000), chk_timers_saved(3000)]),
     case("review_new_year", "its 11:55 pm on 31 december. what date and time is ten minutes later",
-         must_not=["timer", "reminder_set", "calendar_add"],
+         must_not=["timer", "reminder", "calendar_add"],
          checks=[lambda t: [] if says_time(t["answer"], datetime.datetime(2000, 1, 1, 0, 5), 0) else ["the answer should give 12:05 am"],
                  answer(r"\b1(st)? (of )?january|january (the )?1(st)?\b|first of january|new year'?s day", "1 January"),
                  chk_timers_saved(), chk_saved_when(0)]),

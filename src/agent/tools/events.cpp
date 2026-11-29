@@ -1,4 +1,4 @@
-// What the calendar tools share (events.h).
+// What the calendar tools and the reminder tool share (events.h).
 #include "agent/tools/events.h"
 #include "agent/tools/common.h"
 
@@ -8,7 +8,7 @@ namespace tools {
 
 namespace {
 
-const char *const kRepeats[] = {"daily", "weekly", "monthly", "yearly"};
+const char *const kRepeats[] = {"daily", "weekly", "monthly", "yearly", "weekdays"};   // weekdays: reminders only
 
 // Titles and notes are kept short enough to show on the screen and in an alert.
 constexpr size_t kMaxTitle = 120, kMaxNotes = 1000;
@@ -17,14 +17,15 @@ constexpr double kMaxRemindMinutes = 366.0 * 24 * 60;
 }  // namespace
 
 // Reads "repeat" into `out`. "none" (or "never") clears it; an absent argument leaves it alone.
-bool repeat_arg(const json &a, std::string &out, std::string &err) {
+bool repeat_arg(const json &a, std::string &out, std::string &err, bool weekdays) {
     if (!a.contains("repeat")) return true;
-    const std::string r = util::lower(str_arg(a, "repeat"));
+    std::string r = util::lower(str_arg(a, "repeat"));
     if (r.empty() || r == "none" || r == "never" || r == "no") { out.clear(); return true; }
+    if (r == "annually" || r == "annual" || r == "every year") r = "yearly";
+    if (r == "weekday" || r == "every weekday") r = "weekdays";
     for (const char *k : kRepeats)
-        if (r == k) { out = r; return true; }
-    if (r == "annually" || r == "annual" || r == "every year") { out = "yearly"; return true; }
-    err = "repeat must be one of none, daily, weekly, monthly, yearly";
+        if (r == k && (weekdays || r != "weekdays")) { out = r; return true; }
+    err = std::string("repeat must be one of none, daily, ") + (weekdays ? "weekdays, " : "") + "weekly, monthly, yearly";
     return false;
 }
 
@@ -38,7 +39,7 @@ json event_json(const CalEvent &e) {
         if (!e.first) {
             // A stored series: say when it next happens, which is what the user wants to hear.
             j["first"] = util::format_time(e.start, fmt);
-            shown = next_occurrence(e, util::start_of_day(time(nullptr)));
+            shown = next_occurrence(e.start, e.repeat, util::start_of_day(time(nullptr)));
             if (!shown) shown = e.start;
         }
         // The age, for a birthday entered with its year.
@@ -56,6 +57,14 @@ json event_json(const CalEvent &e) {
         j["remind_minutes_before"] = e.remind_min;
         if (e.all_day) j["alert_counts_from"] = "09:00 on the day";
     }
+    return j;
+}
+
+// A reminder, or one time a repeating one comes round (Store::reminders_between), for the model.
+json reminder_json(const Reminder &r) {
+    json j = {{"id", r.id}, {"text", r.text}, {"due", util::format_time(r.due, "%A %Y-%m-%d %H:%M")}};
+    if (!r.repeat.empty()) j["repeats"] = r.repeat;
+    if (r.alarm) j["alarm"] = true;
     return j;
 }
 

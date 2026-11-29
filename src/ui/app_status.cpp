@@ -1,4 +1,4 @@
-// The app's periodic work: the footer and the status bar, timers and their alarm, reminders, the
+// The app's periodic work: the footer and the status bar, timers, reminders and the alarm's banner, the
 // screen's light (dimmed, off, lit), the art's scene of what plays, the main loop's tick (periodic) and
 // how long the loop sleeps between ticks (sleep_ms).
 #include "ui/app_impl.h"
@@ -98,13 +98,13 @@ void App::update_indicators() {
     }
 }
 
-// ------------------------------------------------------------ timers
+// ------------------------------------------------------------ timers and reminders
 // Runs on every tick. Cheap unless a timer has just ended or the countdown's text has changed:
 // the store is only asked when its next end has come or its timers have changed.
 void App::update_timers(unsigned long now_ms) {
     const time_t now = timers::follow_clock();     // a clock set meanwhile moves the timers with it
-    const std::vector<timers::Ended> ended = alarm.poll(now, now_ms, recorder.active(), muted);
-    if (!ended.empty()) timers_ended(ended);
+    const std::vector<timers::Fired> ended = alarm.poll(now, now_ms, recorder.active(), muted);
+    if (!ended.empty()) fired(ended);
     alarm.tick(now_ms);
     sync_banner();
     // Under a menu or the breathing exercise the status bar cannot be seen; changing it would
@@ -121,42 +121,50 @@ void App::update_timers(unsigned long now_ms) {
     // A timer that has ended turns the screen on at once, and it stays lit while the alarm
     // rings. Last, so that the frame drawn before the light comes on already has the banner,
     // the alert and the countdown as they now are.
-    if (!ended.empty() || alarm.ringing()) wake_screen(now_ms);
+    if (!ended.empty() || alarm.showing()) wake_screen(now_ms);
 }
 
-void App::timers_ended(const std::vector<timers::Ended> &ended) {
-    std::string names;
-    for (const timers::Ended &e : ended) {
-        const bool today = util::format_time(e.end, "%Y-%m-%d") == util::format_time(time(nullptr), "%Y-%m-%d");
-        const std::string at = today ? util::format_time(e.end, "%H:%M") : util::short_date(e.end);
-        if (e.missed) {   // it ended while the app was closed
-            chat.add_alert("Missed timer: " + e.label + " (ended " + at + ")");
+// Timers that have ended and reminders that have come due: in the chat, and said. A timer and an alarm ring
+// (the alarm's banner); any other reminder chimes and is spoken. What came while the app was closed is only shown.
+void App::fired(const std::vector<timers::Fired> &list) {
+    using Kind = timers::Fired::Kind;
+    const bool speak = Settings::get().speak_replies;
+    std::string names;   // the timers that ring
+    for (const timers::Fired &f : list) {
+        const bool timer = f.kind == Kind::Timer;
+        const bool today = util::format_time(f.at, "%Y-%m-%d") == util::format_time(time(nullptr), "%Y-%m-%d");
+        const std::string at = today ? util::format_time(f.at, "%H:%M") : util::short_date(f.at);
+        if (f.missed) {
+            chat.add_alert(timer ? "Missed timer: " + f.label + " (ended " + at + ")" : "Missed reminder: " + f.label + " (due " + at + ")");
             continue;
         }
-        chat.add_alert("Time's up: " + e.label);
-        names += (names.empty() ? "" : ", ") + e.label;
-        // What the user says next may be about it: "give it five more minutes".
-        Agent::get().add_context("The timer \"" + e.label + "\" ended at " + at + " and its alarm rang.");
+        // What the user says next may be about it: "give it five more minutes", "remind me again in an hour".
+        if (timer) {
+            chat.add_alert("Time's up: " + f.label);
+            names += (names.empty() ? "" : ", ") + f.label;
+            Agent::get().add_context("The timer \"" + f.label + "\" ended at " + at + " and its alarm rang.");
+            continue;
+        }
+        chat.add_alert(f.label);
+        Agent::get().add_context("The reminder \"" + f.label + "\" went off at " + at + ".");
+        if (f.kind == Kind::Reminder) audio::chime(2);
+        if (speak) Agent::get().say(f.kind == Kind::Alarm ? f.label : "Reminder. " + f.label);
     }
-    if (!names.empty() && Settings::get().speak_replies && !muted) Agent::get().say("Time's up: " + names + ".");
+    if (!names.empty() && speak && !muted) Agent::get().say("Time's up: " + names + ".");
 }
 
 void App::sync_banner() {
-    if (!alarm.ringing()) { banner.hide(); return; }
-    const std::vector<std::string> &labels = alarm.labels();
-    std::string names;
-    for (const std::string &l : labels) names += (names.empty() ? "" : ", ") + l;
-    banner.show(labels.size() == 1 ? "Time's up" : std::to_string(labels.size()) + " timers are up", names);
+    if (!alarm.showing()) { banner.hide(); return; }
+    banner.show(alarm.title(), alarm.names(), alarm.snoozes());
 }
 
+// Once a second: the reminders and calendar alerts that have come due. Each lights the screen.
 void App::check_alerts() {
-    if (recorder.active()) return;   // a reminder waits rather than talking over the user
-    for (auto &text : Store::get().take_due_alerts(time(nullptr))) {
-        chat.add_alert(text);
-        audio::chime(2);
-        if (Settings::get().speak_replies) Agent::get().say("Reminder. " + text);
-        wake_screen(sys::now_ms());
-    }
+    const std::vector<timers::Fired> due = alarm.poll_reminders(time(nullptr), sys::now_ms(), recorder.active(), muted);
+    if (due.empty()) return;
+    fired(due);
+    sync_banner();
+    wake_screen(sys::now_ms());
 }
 
 // ------------------------------------------------------------ the screen's light
@@ -285,13 +293,13 @@ void App::periodic() {
 
 // ------------------------------------------------------------ how long the main loop sleeps
 // Something on screen moves or is awaited, so periodic() has work every tick: a request, its speech,
-// the microphone, the chat's or a menu's own ticks, the breathing exercise, a timer's alarm, a level
+// the microphone, the chat's or a menu's own ticks, the breathing exercise, the alarm's banner, a level
 // shown for a moment, settings waiting to be saved, ESC held, a SPACE that may be the first of two.
 bool App::lively() {
     Agent &agent = Agent::get();
     return recorder.active() || agent.state() != AgentState::Idle || agent.busy() || agent.has_pending() ||
            SpeechQueue::get().active() || connecting_phone || chat.needs_tick() || menu.needs_tick() ||
-           breath.active() || breath_minutes > 0 || alarm.ringing() || banner.visible() || level_until != 0 ||
+           breath.active() || breath_minutes > 0 || alarm.showing() || banner.visible() || level_until != 0 ||
            settings_dirty_at != 0 || esc_armed || space_tap.pending();
 }
 

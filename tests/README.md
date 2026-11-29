@@ -86,7 +86,8 @@ pictures made wrong on purpose.
   what `send_retrying` sends again (an answer cut short keeps its status: a 401 is not resent), and the connections
   each thread keeps (reused for its next request, never used by another thread; the peer numbers them), against a
   local peer, `http_peer.py`.
-- `timers_test.cpp`: the timer tool, storage, the countdown, the alarm, its player against a stand-in `pw-cat`; it
+- `timers_test.cpp`: the timer tool, storage, the countdown, the alarm, its player against a stand-in `pw-cat`, and
+  reminders coming due on the alarm's banner (Done, Snooze, an alarm that rings, a repeat moving on, a missed one); it
   keeps everything it writes in a temporary folder of its own, so running it by hand is safe too.
 - `key_guide_test.cpp`: what each key does on the chat screen, and that the key guide says so.
 - `screen_idle_test.cpp`: when the screen dims and goes off, what keeps it lit and what wakes it; when a scene of the
@@ -419,8 +420,10 @@ card number that must never be searched for). Edit the templates, regenerate, re
 `--check` says whether the file is current. `agent_suite.py` runs it with the scored set's machinery and the same
 environment: `--list`, `--tags a,b+c` (`+` means both), `--skip-tags`, `--only`, `--sample N --seed S` (a few from
 every category), plus `--repeat`, `--fast`, `--json`. It prints pass rates per tag and the slowest cases. Checks are
-declarative (`"kind"` in the file, compiled by `KINDS` in the runner) and accept every right answer: a timer or a
-reminder for "in 20 minutes", several right tools, any of the right numbers. A check looks at the last turn unless it
+declarative (`"kind"` in the file, compiled by `KINDS` in the runner) and accept every right answer: a reminder or a
+calendar event for "remind me at 7" (the event with its alert, so that it goes off), several right tools, any of the
+right numbers; and they require what a case means: "remind me in 20 minutes" is a timer named for what it is for, an
+alarm a reminder that rings (`at` with `alarm`), "every Tuesday" a reminder that repeats (`at` with `repeat`). A check looks at the last turn unless it
 names another (`"turn"`: a number, or `"all"` for every turn; `moved` looks at the whole conversation), and checks of
 changes read the saved state as the scored set's do (`timers_saved`, `events_saved`, `memory`, `memory_lacks`);
 `long_ok` lists the turns that may answer at length, which the owner wants for analytical follow-ups (so `max_words`

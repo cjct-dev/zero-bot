@@ -346,7 +346,7 @@ bool parse_local(const std::string &text, time_t &out) {
 
 LocalTime local_fields(time_t t) {
     LocalTime f;
-    sscanf(format_time(t, "%Y %m %d %H %M").c_str(), "%d %d %d %d %d", &f.year, &f.month, &f.day, &f.hour, &f.minute);
+    sscanf(format_time(t, "%Y %m %d %H %M %w").c_str(), "%d %d %d %d %d %d", &f.year, &f.month, &f.day, &f.hour, &f.minute, &f.weekday);
     return f;
 }
 

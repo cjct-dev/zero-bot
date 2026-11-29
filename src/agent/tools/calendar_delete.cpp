@@ -17,7 +17,10 @@ std::string t_calendar_delete(const json &a, Context &ctx) {
                                             "or send say naming only the deletion");
         !more.empty())
         return fail(more);
-    return Store::get().delete_event(id) ? "deleted" : fail("no event has id " + std::to_string(id) + "; use calendar_list to find it");
+    if (Store::get().delete_event(id)) return "deleted";
+    for (const Reminder &r : Store::get().reminders())   // calendar_list lists reminders beside the events
+        if (r.id == id) return fail("id " + std::to_string(id) + " is a reminder, not an event: cancel it with reminder");
+    return fail("no event has id " + std::to_string(id) + "; use calendar_list to find it");
 }
 
 }  // namespace
