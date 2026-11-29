@@ -710,7 +710,7 @@ void Agent::Turn::release_held(Round &r) {
 // The round's tool calls, run in order and their results put in the conversation. A call that failed
 // in this request is not made again unchanged, none is made while the user is talking, and once they
 // have said more the rest are not made (not_made). When every call worked and came with its own
-// confirmation ("say"), or waits for the user's yes, the answer is made here (answer_confirmed);
+// confirmation ("say"), or waits for the user's yes, answer_confirmed makes the answer here;
 // otherwise the model is called again.
 Agent::Turn::Then Agent::Turn::run_tools(Round &r) {
     json calls = json::array();
