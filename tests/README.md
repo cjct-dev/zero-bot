@@ -233,8 +233,9 @@ questions, a byte-identical system prompt (also when web search's allowance runs
 stand-in web's `tavily_spent`: the tools unchanged too), a memory saved, replaced or forgotten after a photo or a web
 page (it waits for the user's plain yes to a question that reads it back, a replacement with the memory it replaces;
 words outside the question, or other words after the yes, ask nothing; a "no" holds) and one with nothing from outside
-(saved at once), and the first request's size (a tripwire at 32,000 bytes, for a plain set-up, with every tool offered:
-web search, ten radio stations, a home, and with every tool and a full memory of 2,000 bytes; raise it knowingly). With no `ZB_EXP_*` variable
+(saved at once), a new conversation or ESC while a slow web search runs (nothing of the old request in the new
+conversation, what was typed meanwhile answered on its own), and the first request's size (a tripwire at 32,000 bytes, for a plain
+set-up, with every tool offered: web search, ten radio stations, a home, and with every tool and a full memory of 2,000 bytes; raise it knowingly). With no `ZB_EXP_*` variable
 set nothing sent or done changes (checked here). Add a scenario here with any change to `agent.cpp` or `llm.cpp`.
 
 **The tools.** `tools_cli.py` runs the offline tools through the `cli` build, with good, wrong and hostile arguments,
@@ -476,9 +477,11 @@ certificates), `homekit/` (a HomeKit bridge), `hue/` (a Hue Bridge, with test ce
 request, transcribed by the service), `--chat` (`/wav FILE.wav` in it is a spoken request too), `--tool NAME 'JSON'`, `--steer "text"` / `--steer-wav FILE.wav`
 (inject input during the first tool), `--talk-over MS[+LATE][:text]` (hold the microphone open during a request; with
 `--talk-at tool|answer`, from its first tool or once its answer has begun, as TAB does; with `+LATE`, the words arrive
-that long after it closes, as when the app connects to the phone), `--follow-ups "a|b|c"` (chain requests inside one
-run), `--stt FILE.wav`, `--tts "text" OUT.raw`, `--codec-bench FILE.wav FILE.opus` (time the MP3 and Opus codecs on
-this machine), `--discover` (smart-home scan), `--home-refresh` (read saved smart-home devices), `--search-status`
+that long after it closes, as when the app connects to the phone), `--at-tool MS:new|esc[:text]` (MS ms after the first
+tool starts, a new conversation as DEL twice starts one, or a cancel as ESC, then `text` typed; new without the records),
+`--follow-ups "a|b|c"` (chain requests inside one run), `--stt FILE.wav`, `--tts "text" OUT.raw`, `--codec-bench FILE.wav
+FILE.opus` (time the MP3 and Opus codecs on this machine), `--discover` (smart-home scan), `--home-refresh` (read saved
+smart-home devices), `--search-status`
 (how each web search service stands and its use, asking Tavily what is left, as its settings page's button does),
 `--dusk` (where the scenes' dusk and night are reckoned for, today's sun there and the light now; a home city whose
 place is not known is looked up first, as the app does), `--prompt` /

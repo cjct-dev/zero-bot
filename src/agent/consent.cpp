@@ -8,6 +8,7 @@
 #include <map>
 #include <mutex>
 
+#include "core/result.h"
 #include "core/util.h"
 
 namespace consent {
@@ -31,6 +32,10 @@ struct Pending {
 std::mutex g_mtx;                // guards everything in this group
 unsigned long g_turn = 0;        // user messages so far
 std::string g_last_said;         // the newest user message
+// While no user message has come since the conversation was cleared (g_spoken_in is not g_conversation), the request
+// being worked on began in the old one: the clear came while one of its tools ran.
+unsigned long g_conversation = 0;     // conversations cleared so far
+unsigned long g_spoken_in = 0;        // g_conversation at the newest user message
 // Text from outside (a web page, what a photo shows) the model has read. It stays in what the model sees
 // until the conversation is cleared or grows past it, and could be steering the model for all that time,
 // so every action that asks needs the user's yes until then: not only in the turn it was read in, and not
@@ -231,6 +236,10 @@ std::string confirm_text(const Question &q, bool not_agreed) {
 
 std::string ask_first(const Question &asked, unsigned long now_ms) {
     std::lock_guard<std::mutex> lk(g_mtx);
+    // A request of a conversation the user has since cleared does nothing more, and nothing of it is remembered: the
+    // clear forgot what it read, and no answer could come to what it asks.
+    if (g_spoken_in != g_conversation)
+        return result::fail("nothing has been " + asked.undone + ", because the user started a new conversation");
     Question q = asked;
     std::vector<Pending> &open = pending(q.pool);
     bool not_agreed = false;
@@ -314,6 +323,7 @@ void user_spoke(const std::string &text) {
     std::lock_guard<std::mutex> lk(g_mtx);
     ++g_turn;
     g_last_said = text;
+    g_spoken_in = g_conversation;
     // A question is answered by the next message or not at all.
     for (auto &open : g_pending)
         open.erase(std::remove_if(open.begin(), open.end(), [](const Pending &p) { return p.turn + 1 < g_turn; }), open.end());
@@ -343,6 +353,7 @@ void saw_untrusted_text() {
 
 void conversation_reset() {
     std::lock_guard<std::mutex> lk(g_mtx);
+    ++g_conversation;
     g_untrusted = false;
     for (auto &open : g_pending) open.clear();   // a yes in the new conversation answers nothing asked in the old one
 }
@@ -358,6 +369,7 @@ void reset() {
     std::lock_guard<std::mutex> lk(g_mtx);
     g_turn = 0;
     g_last_said.clear();
+    g_conversation = g_spoken_in = 0;
     g_untrusted = false;
     g_untrusted_turn = 0;
     g_context_from = 0;

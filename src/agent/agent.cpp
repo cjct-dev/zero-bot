@@ -134,6 +134,11 @@ void Agent::reset_conversation() {
     cancel();
     {
         std::lock_guard<std::mutex> lk(mtx_);
+        // Under the lock a turn starts under (Turn::run): one that began before this, even since cancel(), is
+        // cancelled, and what its request still brings (a slow tool's result) stays out of the new conversation.
+        cancel_ = true;
+        inputs_.clear();
+        ++conversation_;
         history_gone_ += history_.size();
         history_ = json::array();
         earlier_ = json::array();   // DIAGNOSTICS (temporary)
@@ -235,7 +240,8 @@ std::string Agent::run_blocking(Input in) {
     }
     busy_ = true;
     last_answer_.clear();
-    run_turn();
+    do run_turn();
+    while (has_pending());   // what was typed after a cancel is a request of its own (absorb_inputs)
     set_state(AgentState::Idle);
     release_music();
     busy_ = false;
@@ -243,10 +249,12 @@ std::string Agent::run_blocking(Input in) {
     return last_answer_;
 }
 
-// Moves queued input into the conversation. Returns how many user messages were added; `spoken` is
-// set when one of them was said aloud, and `missed` to the sentence to say when a recording gave
-// none (it could not be transcribed, or held no words); both are left alone otherwise.
-int Agent::absorb_inputs(bool first, bool *spoken, std::string *missed) {
+// Moves queued input into the conversation (`conversation`, the turn's: see keep). Returns how many user
+// messages were added; `spoken` is set when one of them was said aloud, and `missed` to the sentence to
+// say when a recording gave none (it could not be transcribed, or held no words); both are left alone
+// otherwise. Once the request is cancelled (ESC, a new conversation) nothing more is taken: what comes
+// after is a request of its own, for the next turn, not steering for one that will not answer it.
+int Agent::absorb_inputs(bool first, unsigned long conversation, bool *spoken, std::string *missed) {
     // The recording is lost: the reason is shown, and the caller told what to say if nothing else comes of it.
     auto lost = [&](const std::string &shown, const char *aloud) {
         if (ev_.error) ev_.error(shown);
@@ -257,7 +265,7 @@ int Agent::absorb_inputs(bool first, bool *spoken, std::string *missed) {
         Input in;
         {
             std::lock_guard<std::mutex> lk(mtx_);
-            if (inputs_.empty()) break;
+            if (inputs_.empty() || cancel_) break;
             in = std::move(inputs_.front());
             inputs_.pop_front();
         }
@@ -279,19 +287,30 @@ int Agent::absorb_inputs(bool first, bool *spoken, std::string *missed) {
         // the earlier conversation stay byte-for-byte the same from call to call and the server can
         // reuse its cached prefix. A prompt that changes every minute costs a second or two per call.
         const std::string stamp = "[" + util::format_time(time(nullptr), "%a %d %b %Y, %H:%M") + "] ";
-        std::lock_guard<std::mutex> lk(mtx_);
         // Numeric dates are spelt out here, by rule, so that the day/month order and the year are
         // never left to the model's reading.
         std::string content = stamp + (controls::on(controls::DateSpelling) ? util::spell_numeric_dates(text) : text);
-        if (!context_.empty()) {
-            if (time(nullptr) - context_at_ < 600) content += "\n\n(Automatic note, not from the user: " + context_ + ")";
-            context_.clear();
+        {
+            std::lock_guard<std::mutex> lk(mtx_);
+            if (!context_.empty()) {
+                if (time(nullptr) - context_at_ < 600) content += "\n\n(Automatic note, not from the user: " + context_ + ")";
+                context_.clear();
+            }
         }
-        history_.push_back({{"role", "user"}, {"content", content}});
+        keep({{"role", "user"}, {"content", content}}, conversation);
         ++added;
         if (in.audio && spoken) *spoken = true;
     }
     return added;
+}
+
+// Every message goes into the conversation through here: only while `conversation` is still the one under way.
+// A new conversation may begin while a request of the old one is being worked on (App::new_conversation as a slow
+// tool runs), and what that request still brings (the tool's result, its answer) is dropped: at the head of the
+// new conversation a tool's result would answer no call, and its text would be read as if never seen.
+void Agent::keep(json message, unsigned long conversation) {
+    std::lock_guard<std::mutex> lk(mtx_);
+    if (conversation == conversation_) history_.push_back(std::move(message));
 }
 
 void Agent::trim_history() {
@@ -412,6 +431,7 @@ private:
     void deliver(const std::string &text);
 
     Agent &a_;
+    unsigned long conversation_ = 0;  // the conversation the turn began in (Agent::keep)
     experiment::RequestTrace rt_;   // the experiments' trace (ZB_EXP_TRACE); empty in the app users run
     json tool_schema_;              // the tools offered, as the request began
     SpeechQueue &speech_ = SpeechQueue::get();
@@ -426,7 +446,11 @@ void Agent::run_turn() { Turn(*this).run(); }
 // The turn: input absorbed, then rounds until the request is answered or the budget is spent. A
 // request typed while an answer was spoken is taken in the same turn, with a fresh budget.
 void Agent::Turn::run() {
-    a_.cancel_ = false;
+    {
+        std::lock_guard<std::mutex> lk(a_.mtx_);   // the lock a new conversation begins under (reset_conversation)
+        a_.cancel_ = false;
+        conversation_ = a_.conversation_;
+    }
     a_.interrupted_ = false;
     speak_ = replies_spoken();
     rt_.absorbing();
@@ -566,10 +590,8 @@ std::optional<Agent::Turn::Then> Agent::Turn::cut_short(Round &r) {
     }
     if (a_.interrupted_) {
         // The user talked over the answer. Keep what was said so the model knows where it stopped.
-        if (!r.res.content.empty()) {
-            std::lock_guard<std::mutex> lk(a_.mtx_);
-            a_.history_.push_back({{"role", "assistant"}, {"content", r.res.content + " [the user interrupted here]"}});
-        }
+        if (!r.res.content.empty())
+            a_.keep({{"role", "assistant"}, {"content", r.res.content + " [the user interrupted here]"}}, conversation_);
         if (r.began && a_.ev_.answer_end) a_.ev_.answer_end(r.res.content, true);
         a_.last_answer_ = r.res.content;
         return Then::Leave;  // what they say next starts a new turn
@@ -688,10 +710,7 @@ Agent::Turn::Then Agent::Turn::run_tools(Round &r) {
     json calls = json::array();
     for (auto &c : r.res.tool_calls)
         calls.push_back({{"id", c.id}, {"type", "function"}, {"function", {{"name", c.name}, {"arguments", c.args}}}});
-    {
-        std::lock_guard<std::mutex> lk(a_.mtx_);
-        a_.history_.push_back({{"role", "assistant"}, {"content", r.res.content}, {"tool_calls", calls}});
-    }
+    a_.keep({{"role", "assistant"}, {"content", r.res.content}, {"tool_calls", calls}}, conversation_);
     if (r.began) {
         const std::string rest = r.chunker.flush();
         if (!rest.empty() && !a_.listening() && r.unsaid.empty()) to_speech(rest);
@@ -748,8 +767,7 @@ Agent::Turn::Then Agent::Turn::run_tools(Round &r) {
         if (say.empty()) all_confirmed = false;
         else if (confirm.find(say) == std::string::npos) confirm += (confirm.empty() ? "" : " ") + say;
         if (!say.empty() && req_.done_said.find(say) == std::string::npos) req_.done_said += say + " ";
-        std::lock_guard<std::mutex> lk(a_.mtx_);
-        a_.history_.push_back({{"role", "tool"}, {"tool_call_id", c.id}, {"content", result}});
+        a_.keep({{"role", "tool"}, {"tool_call_id", c.id}, {"content", result}}, conversation_);
     }
     req_.acted = true;
     wait_while_listening();
@@ -771,8 +789,7 @@ void Agent::Turn::not_made(const llm::ToolCall &c) {
 #if ZB_EXPERIMENTS
     if (a_.ev_.tool_done) a_.ev_.tool_done(c.id, c.name, c.args, result);
 #endif
-    std::lock_guard<std::mutex> lk(a_.mtx_);
-    a_.history_.push_back({{"role", "tool"}, {"tool_call_id", c.id}, {"content", result}});
+    a_.keep({{"role", "tool"}, {"tool_call_id", c.id}, {"content", result}}, conversation_);
 }
 
 // The model's final answer for this request: the rest of it spoken, kept in the conversation, and
@@ -780,10 +797,7 @@ void Agent::Turn::not_made(const llm::ToolCall &c) {
 Agent::Turn::Then Agent::Turn::finish_answer(Round &r) {
     const std::string rest = r.chunker.flush();
     if (!util::trim(rest).empty()) to_speech(rest);
-    {
-        std::lock_guard<std::mutex> lk(a_.mtx_);
-        a_.history_.push_back({{"role", "assistant"}, {"content", r.res.content}});
-    }
+    a_.keep({{"role", "assistant"}, {"content", r.res.content}}, conversation_);
     consent::assistant_replied(r.res.content);   // it may put the question a change or a memory waits on
     a_.last_answer_ = r.res.content;
     if (r.began && a_.ev_.answer_end) a_.ev_.answer_end(r.res.content, false);
@@ -808,7 +822,7 @@ Agent::Turn::Then Agent::Turn::next_request() {
 // is taken by steer_in: the request it joins goes on, and its answer is still to come.)
 int Agent::Turn::take_request(bool first, bool *spoken) {
     std::string missed;
-    const int added = a_.absorb_inputs(first, spoken, &missed);
+    const int added = a_.absorb_inputs(first, conversation_, spoken, &missed);
     if (added == 0 && !missed.empty()) say_failed(missed);
     return added;
 }
@@ -847,11 +861,12 @@ void Agent::Turn::say_failed(const std::string &sentence) {
     if (speak_ && !a_.listening() && !a_.cancel_) a_.say(sentence);
 }
 
-// Input that arrived meanwhile joins this request. It may be "try that again", so the calls
-// that failed may be made once more. Said aloud, it makes the rest of the answer spoken.
+// Input that arrived meanwhile joins this request (none once it is cancelled: absorb_inputs). It may be
+// "try that again", so the calls that failed may be made once more. Said aloud, it makes the rest of the
+// answer spoken.
 int Agent::Turn::steer_in() {
     bool spoken = false;
-    const int added = a_.absorb_inputs(false, &spoken);
+    const int added = a_.absorb_inputs(false, conversation_, &spoken);
     if (added > 0) { req_.failed_calls.clear(); rt_.steered(); }
     if (spoken) set_spoken(true);
     return added;
@@ -874,10 +889,7 @@ void Agent::Turn::to_speech(const std::string &sentence) {
 // model's would be, kept in the conversation and reported to the smart-home layer like the model's own.
 // A confirmation is the model's "say", and may put the question a smart-home change waits on.
 void Agent::Turn::deliver(const std::string &text) {
-    {
-        std::lock_guard<std::mutex> lk(a_.mtx_);
-        a_.history_.push_back({{"role", "assistant"}, {"content", text}});
-    }
+    a_.keep({{"role", "assistant"}, {"content", text}}, conversation_);
     consent::assistant_replied(text);
     a_.last_answer_ = text;
     if (a_.ev_.answer_begin) a_.ev_.answer_begin();

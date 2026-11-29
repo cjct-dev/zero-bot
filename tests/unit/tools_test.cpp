@@ -379,12 +379,31 @@ void test_memory_yes(const std::string &tmp) {
         answer("Shall I remember that your sister is called Anna?", said);
         CHECK_HAS(save({{"text", "Sister is called Anna"}}), "the user's answer was not a clear yes");
     }
-    // A new conversation: nothing from outside is in view, and nothing asked in the old one is open.
+    // A new conversation: nothing from outside is in view, and nothing asked in the old one is open. A request of the
+    // old one, whose tool was still running as the conversation was cleared, saves and forgets nothing, and asks
+    // nothing either (ZB-127); the user's next message saves at once.
     after_photo({});
     CHECK_HAS(save({{"text", "Sister is called Anna"}}), "CONFIRM");
     consent::conversation_reset();
+    CHECK(save({{"text", "Sister is called Anna"}}) == "ERROR: nothing has been saved, because the user started a new conversation");
+    CHECK(memories().empty());
     consent::user_spoke("remember that my sister is called Anna");
     CHECK(save({{"text", "Sister is called Anna"}}) == "saved as memory 1");
+    after_photo({"Vegetarian"});
+    consent::conversation_reset();
+    CHECK(forget(1) == "ERROR: nothing has been forgotten, because the user started a new conversation");
+    CHECK(memories() == std::vector<std::string>{"Vegetarian"});
+    consent::user_spoke("forget that I'm vegetarian");
+    CHECK(forget(1) == "deleted");
+    // A look or a search that had its answer as the conversation was cleared reports it after the clear: the loop
+    // drops its text (Agent::keep), and from the next request on (context_kept: its one message) nothing from outside
+    // is in view, so a memory is saved at once.
+    after_photo({});
+    consent::conversation_reset();
+    consent::saw_untrusted_text();
+    consent::user_spoke("remember that I like tea");
+    consent::context_kept(1);
+    CHECK(save({{"text", "Likes tea"}}) == "saved as memory 1");
     // A memory saved before hidden characters were taken out is the same memory (review, 5).
     fresh_memories({"Allergic\u200b to shellfish"});
     CHECK(save({{"text", "allergic to shellfish"}}) == "already saved as memory 1");

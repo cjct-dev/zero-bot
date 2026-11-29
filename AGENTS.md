@@ -210,6 +210,13 @@ Things in that loop that exist for a reason; do not remove them without re-runni
   is handed over in the order it came, and is dropped with the request on ESC or a new conversation:
   the agent's cancel first, while the gate is still shut, then the input dropped and the gate opened
   (`App::drop_waiting_input`); opened first, a call waiting at it could be made before the cancel.
+  Nothing joins a request once it is cancelled (`Agent::absorb_inputs`): what is typed or said while
+  its tool still runs is a request of its own, for the next turn (taken as steering, it went unanswered).
+  A new conversation (DEL twice, `Agent::reset_conversation`) also keeps whatever the old request
+  still brings out of the new one: every message goes in through `Agent::keep`, which drops one of a
+  conversation that has ended (each has a number, read as the turn starts, under the lock the clear
+  takes), so a slow tool's result never lands at the head of the new conversation, where it would
+  answer no call and its text would be read as if never seen (ZB-127; `--at-tool` tests both).
 - **Typed or spoken** (ZB-091): a request's answer is spoken only when something in it was said
   aloud (and spoken replies are on); a typed one's is only shown. Its state says which, by whether
   it is heard (`Turn::heard`): `Speaking` (TAB stops it: `Agent::interrupt_speech`, and the
@@ -243,7 +250,11 @@ Things in that loop that exist for a reason; do not remove them without re-runni
   `consent::saw_untrusted_text()`: from then on every change needs a yes for as long as the model
   can still see that text (`consent::outside_reason`), which ends only when the conversation is
   cleared (`consent::conversation_reset`) or trimmed past it (`Agent::trim_history` reports what it
-  keeps through `consent::context_kept`). So "no" after a web page or photo holds however long the
+  keeps through `consent::context_kept`). A request of the cleared conversation still under way (one
+  of its tools ran as it was cleared) changes and remembers nothing more: until the user's next
+  message `consent::ask_first` answers every change and memory with an `ERROR` and remembers none
+  (ZB-127), so a clear landing between the loop's cancel check and a tool's `outside_reason` cannot
+  let through what a page asked for. So "no" after a web page or photo holds however long the
   model waits before asking again. For that same span `memory_save` and `memory_delete` wait for a
   yes too (ZB-120): a memory is in the instructions of every later request, so one a page or a sign
   planted would steer them all. Their CONFIRM reads the memory back in the question ("Shall I
@@ -682,6 +693,13 @@ key, real audio), say so plainly rather than implying it was.
   may have happened: sent twice, a volume step is two steps. The loop does not make a failed call
   again unchanged until the user has spoken; ask "could this happen twice?" of anything that
   resends.
+- A cancel stops a running tool only when the tool next looks at it (`ctx.cancel`: Process,
+  below); until then it can still finish, read a page or reach `consent::ask_first`, and what it
+  brings is not wanted. A new conversation started during a slow search let the search's result open
+  the new history (a tool message answering no call), could let a change or memory the page asked for
+  through once the clear had forgotten the page, and took what was typed meanwhile as steering for the
+  cancelled request, which never answered it (ZB-127, found by review). Ask of anything a worker hands
+  over late which request and conversation it still belongs to (`Agent::keep`, `consent::ask_first`).
 
 **Devices and protocols**
 - Tapo plugs lock out after rejected logins. The transport never retries a rejected login,

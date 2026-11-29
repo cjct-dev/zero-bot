@@ -1269,8 +1269,13 @@ void test_confirmation() {
     consent::user_spoke("yes");
     CHECK(starts(run(light), "CONFIRM"));
     CHECK(g_fake->applied() == before);
-    // It ends once the model cannot see the text any more: the conversation is cleared, ...
+    // It ends once the model cannot see the text any more: the conversation is cleared (and the user has spoken since:
+    // a request of the old conversation, whose tool was still running as it was cleared, changes nothing, ZB-127), ...
     consent::conversation_reset();
+    r = run(light);
+    CHECK_MSG(r == "ERROR: nothing has been changed, because the user started a new conversation", r);
+    CHECK(g_fake->applied() == before);
+    consent::user_spoke("turn on the kitchen light");
     CHECK(starts(run(light), "{"));
     // ... or has grown so long that the message the page came with was dropped from it.
     home::testing::reset_control();
@@ -1288,6 +1293,30 @@ void test_confirmation() {
     consent::user_spoke("look at this sign");
     consent::saw_untrusted_text();
     CHECK(has(run(light_off), "this request involved text from outside"));
+    // The bed heater (its own question switched off above) after a photo: a request of a conversation cleared since
+    // neither switches it on nor asks about it; after the user's next message, nothing from outside in view, it is
+    // switched at once.
+    home::testing::reset_control();
+    consent::user_spoke("what does this sign say?");
+    consent::saw_untrusted_text();
+    CHECK(has(run(on), "text from outside"));
+    consent::conversation_reset();
+    r = run(on);
+    CHECK_MSG(r == "ERROR: nothing has been changed, because the user started a new conversation", r);
+    CHECK(g_fake->applied() == before + 3);   // the kitchen light's three changes above
+    consent::user_spoke("turn on the bed heater");
+    r = run(on);
+    CHECK_MSG(r == R"({"now":"on","target":"Bed heater"})", r);
+    // A search that had its answer as the conversation was cleared reports it after the clear: its text never reaches
+    // the new conversation (Agent::keep), and from the next request on nothing from outside is in view.
+    home::testing::reset_control();
+    consent::user_spoke("search the web for the film times");
+    consent::saw_untrusted_text();
+    consent::conversation_reset();
+    consent::saw_untrusted_text();
+    consent::user_spoke("turn on the kitchen light");
+    consent::context_kept(1);
+    CHECK(starts(run(light), "{"));
     // More than eight things at once, except all lights off.
     home::testing::reset_control();
     std::vector<json> lights;
