@@ -1269,8 +1269,13 @@ void test_confirmation() {
     consent::user_spoke("yes");
     CHECK(starts(run(light), "CONFIRM"));
     CHECK(g_fake->applied() == before);
-    // It ends once the model cannot see the text any more: the conversation is cleared, ...
+    // It ends once the model cannot see the text any more: the conversation is cleared (and the user has spoken since:
+    // a request of the old conversation, whose tool was still running as it was cleared, changes nothing, ZB-127), ...
     consent::conversation_reset();
+    r = run(light);
+    CHECK_MSG(r == "ERROR: nothing has been changed, because the user started a new conversation", r);
+    CHECK(g_fake->applied() == before);
+    consent::user_spoke("turn on the kitchen light");
     CHECK(starts(run(light), "{"));
     // ... or has grown so long that the message the page came with was dropped from it.
     home::testing::reset_control();
@@ -1288,6 +1293,20 @@ void test_confirmation() {
     consent::user_spoke("look at this sign");
     consent::saw_untrusted_text();
     CHECK(has(run(light_off), "this request involved text from outside"));
+    // A heater a photo asked for, from a request of a conversation cleared since, is not switched on, nor asked about;
+    // after the user's next message it is asked about as ever (its own rule).
+    home::testing::reset_control();
+    consent::user_spoke("what does this sign say?");
+    consent::saw_untrusted_text();
+    CHECK(starts(run(on), "CONFIRM"));
+    consent::conversation_reset();
+    r = run(on);
+    CHECK_MSG(r == "ERROR: nothing has been changed, because the user started a new conversation", r);
+    consent::user_spoke("turn on the bed heater");
+    r = run(on);
+    CHECK_MSG(starts(r, "CONFIRM: nothing has been changed yet, because \"Bed heater\" is set to be switched on only after the user "
+                        "says yes"), r);
+    CHECK(g_fake->applied() == before + 3);   // the kitchen light's three changes above, and no heater
     // More than eight things at once, except all lights off.
     home::testing::reset_control();
     std::vector<json> lights;

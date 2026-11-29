@@ -49,7 +49,8 @@ struct Question {
 // "" when the action may go ahead: it needs no yes, or it was put to the user as a question in the reply to
 // their previous message, within three minutes of `now_ms`, and they have just said yes. Otherwise the action
 // is remembered and the CONFIRM text for the model is returned. An action once put as a question keeps
-// needing the yes in the next message even when what made it need one has passed, so "no" stops it.
+// needing the yes in the next message even when what made it need one has passed, so "no" stops it. An
+// ERROR, with nothing remembered, for a request older than the conversation (conversation_reset).
 std::string ask_first(const Question &q, unsigned long now_ms);
 
 // Why an action needs a yes because text from outside is still in what the model sees, ending in `rule`
@@ -75,7 +76,8 @@ void assistant_replied(const std::string &reply); // a reply that went to the us
 // conversation is cleared, or has grown so long that the message it came with is dropped.
 void saw_untrusted_text();
 // The conversation was cleared: nothing read in it is seen by the model any more, and no question asked in it
-// is still open.
+// is still open. A request of it still under way (one of its tools was running) changes and remembers nothing
+// more: ask_first refuses every smart-home change and memory until the user's next message.
 void conversation_reset();
 // How many of the user's messages (the newest) the model is still shown, reported each time the loop
 // shortens the conversation; text from outside read before the oldest of them is gone.

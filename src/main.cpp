@@ -41,7 +41,7 @@ namespace {
 
 // What the command line asked for.
 struct Args {
-    std::string ask, ask_wav, steer, steer_wav, talk_over, talk_at = "start", follow_ups;
+    std::string ask, ask_wav, steer, steer_wav, talk_over, talk_at = "start", follow_ups, new_at_tool;
     std::string tool_name, tool_args = "{}";
     std::string stt_file, tts_text, tts_out, bench_wav, bench_opus, shots;
     bool chat = false, keydump = false, discover = false, home_refresh = false, show_prompt = false, show_schema = false;
@@ -73,6 +73,10 @@ const Option kOptions[] = {
      [](Args &a, char **v, int &i, int) { a.steer = v[++i]; }},
     {"--steer-wav", "FILE.wav", 1, "the same, said aloud: the recording is handed over as speech",
      [](Args &a, char **v, int &i, int) { a.steer_wav = v[++i]; }},
+    {"--new-at-tool", "MS[:text]", 1, "with --ask/--chat: a new conversation, as DEL twice starts one, MS ms after the\n"
+                                      "first tool of the first request starts, then `text` typed; run without\n"
+                                      "ZB_EVAL_RECORDS (a request cut in two cannot be recorded)",
+     [](Args &a, char **v, int &i, int) { a.new_at_tool = v[++i]; }},
     {"--home-refresh", "", 0, "read names and states from the saved smart-home devices on this network\n"
                               "(ZB_TEST_NETWORK=1: a stand-in network where only 127.x devices are contacted)",
      [](Args &a, char **, int &, int) { a.home_refresh = true; }},
@@ -246,14 +250,25 @@ struct CliRun {
     std::string steer;
     std::vector<int16_t> steer_pcm;
     std::vector<std::string> chain;   // --follow-ups not sent yet: picked up by the same run
+    std::string new_at_tool;          // --new-at-tool, as given; emptied once its thread has started
     bool first_text = false;          // the answer under way has shown words
     double first_at = -1;             // when they came, since the request began; -1 for none yet
 
     bool talking() const { return !talk_over.empty(); }
 } g_cli;
 
+// --new-at-tool: MS ms after the first tool started, a new conversation, as DEL twice starts one on the device
+// (App::new_conversation) while that tool may still be running, and then the text typed, if any.
+void new_conversation_later(const std::string &spec) {
+    const size_t colon = spec.find(':');
+    usleep(atoi(spec.substr(0, colon).c_str()) * 1000);
+    Agent::get().reset_conversation();
+    printf("[new conversation +%.1fs]\n", seconds_since(g_began));
+    if (colon != std::string::npos) Agent::get().submit_text(spec.substr(colon + 1));
+}
+
 // What the run prints as a request goes. A tool's start also stands in for the user acting while it runs
-// (--talk-at tool, --steer, --steer-wav), and an answer's start sends the next of --follow-ups.
+// (--talk-at tool, --steer, --steer-wav, --new-at-tool), and an answer's start sends the next of --follow-ups.
 AgentEvents cli_events() {
     AgentEvents ev;
     ev.user_message = [](const std::string &t, bool steering) { printf("%s %s\n", steering ? "[steer]" : "[user]", t.c_str()); };
@@ -270,6 +285,10 @@ AgentEvents cli_events() {
             hold_music();
             Agent::get().submit_audio(std::move(g_cli.steer_pcm));
             g_cli.steer_pcm.clear();
+        }
+        if (!g_cli.new_at_tool.empty()) {
+            std::thread(new_conversation_later, g_cli.new_at_tool).detach();
+            g_cli.new_at_tool.clear();
         }
     };
     ev.answer_delta = [](const std::string &) {
@@ -560,6 +579,7 @@ int run_cli(const Args &a) {
     if (!a.steer_wav.empty() && !read_speech(a.steer_wav, g_cli.steer_pcm)) return 2;
     if (audio_observed()) observe_audio();
     g_cli.steer = a.steer;
+    g_cli.new_at_tool = a.new_at_tool;
     g_cli.chain = util::split(a.follow_ups, '|');
     AgentEvents ev = cli_events();
 #if ZB_EXPERIMENTS

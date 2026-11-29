@@ -67,7 +67,8 @@ public:
     bool has_pending();         // a request has been handed over but not yet picked up
 
     // Runs one request to completion on the calling thread and returns the final answer
-    // (used by the command-line test mode): typed, or spoken (16 kHz mono, transcribed first).
+    // (used by the command-line test mode): typed, or spoken (16 kHz mono, transcribed first). Input
+    // left when it ends (typed after a cancel) is run next, as the worker would take it.
     std::string run_blocking(const std::string &text);
     std::string run_blocking(std::vector<int16_t> pcm);
     // A copy of the history. With `gone`, also how many messages have left it since the agent started
@@ -88,7 +89,8 @@ private:
     void worker();
     void run_turn();
     std::string run_blocking(Input in);
-    int absorb_inputs(bool first, bool *spoken = nullptr, std::string *missed = nullptr);
+    int absorb_inputs(bool first, unsigned long conversation, bool *spoken = nullptr, std::string *missed = nullptr);
+    void keep(json message, unsigned long conversation);
     void trim_history();
     void set_state(AgentState s, const std::string &detail = "");
     // The steering gate: the user is talking, or what they said is on its way (set_listening, set_input_coming).
@@ -101,6 +103,7 @@ private:
     std::deque<Input> inputs_;
     json history_ = json::array();
     size_t history_gone_ = 0;               // see history_snapshot (guarded by mtx_)
+    unsigned long conversation_ = 0;        // conversations begun since the start: history_ is this one's (guarded by mtx_)
     std::atomic<bool> busy_{false};
     std::atomic<bool> cancel_{false};       // whole run
     std::atomic<bool> round_cancel_{false}; // current model call

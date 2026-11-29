@@ -27,7 +27,8 @@ refused keys, an outage page, an error inside the stream, an empty answer; think
 stamps and spelt-out dates; a byte-identical system prompt between calls; history trimming; the
 size of the first request (with a full memory too); smart-home questions and answers on a stand-in home; a memory saved, replaced
 or forgotten after a photo or a web page, which waits for the user's plain yes to a question that reads it back (and one with
-nothing from outside, which does not); a saved conversation
+nothing from outside, which does not); a new conversation started while a slow tool runs (--new-at-tool: nothing of the
+old request in the new one, what was typed meanwhile answered on its own); a saved conversation
 ("/save", what SPACE twice does on the device; diagnostics, temporary); typed and spoken requests
 (--ask-wav, --steer-wav: a typed one is answered on the screen only, one with anything said aloud is
 spoken too, counted at the stand-in speech service, with a stand-in player that plays nothing; a spoken
@@ -39,7 +40,7 @@ kept in the conversation, never said over an open microphone or waited for, its 
 the first; JSON from the service nested deeper than 32 levels (an event, an error's body, a
 transcription, a tool call's arguments) not read; retired experiment variants.
 
-Not covered (no command-line hook): cancel, context notes from the timer's alarm, the hold music a tool
+Not covered (no command-line hook): cancel by ESC (a new conversation's is), context notes from the timer's alarm, the hold music a tool
 starts takes for a spoken answer (dry run plays nothing and takes no hold), and the one the app itself
 takes as the microphone closes (the command line takes it in its place).
 """
@@ -152,7 +153,7 @@ HOME = _home({"id": "1", "name": "Fan heater", "type": "plug", "caps": 1, "room"
 
 
 def run(script, said=None, ask=None, fast=False, extra=(), env=None, home=None, photo=False, timeout=60, radio=None, search_key=None,
-        inspect=None, trace=False, settings=None, speech=False, ask_wav=False, steer_wav=False, memories=None):
+        inspect=None, trace=False, settings=None, speech=False, ask_wav=False, steer_wav=False, memories=None, records=True):
     """Runs the app once against `script`: --chat with each of `said`, or --ask `ask` (with `extra`
     arguments such as --steer), or both (`ask` first, then --chat with `said`). Returns a Run.
     `inspect(state_folder)` is called before the temporary home is removed, to look at what the run
@@ -162,7 +163,9 @@ def run(script, said=None, ask=None, fast=False, extra=(), env=None, home=None, 
     and a stand-in pw-cat on PATH that only reads, so nothing is heard. `ask_wav`: the request is a
     recording (--ask-wav, half a second of silence, which the stand-in transcribes as the script's
     "heard"); `steer_wav`: the same recording is handed over as spoken steering during the first tool
-    (--steer-wav). A line "/wav" in `said` is a request said aloud in the chat: the same recording."""
+    (--steer-wav). A line "/wav" in `said` is a request said aloud in the chat: the same recording. `records`: the
+    scorer's records file (ZB_EVAL_RECORDS) is written and read; without it the run is read from what it printed
+    (--new-at-tool, whose request cut in two the records cannot hold)."""
     state = tempfile.mkdtemp(prefix="zb-loop-")
     model = None
     try:
@@ -213,7 +216,9 @@ def run(script, said=None, ask=None, fast=False, extra=(), env=None, home=None, 
             with open(state + "/photo.jpg", "wb") as f:
                 f.write(b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00\xff\xd9")
             e["ZB_FAKE_CAMERA"] = state + "/photo.jpg"
-        e["ZB_EVAL_RECORDS"] = state + "/records.jsonl"   # the scorer's records, on a channel of their own
+        e.pop("ZB_EVAL_RECORDS", None)
+        if records:
+            e["ZB_EVAL_RECORDS"] = state + "/records.jsonl"   # the scorer's records, on a channel of their own
         if speech:
             os.makedirs(state + "/bin")
             with open(state + "/bin/pw-cat", "w") as f:
@@ -234,9 +239,10 @@ def run(script, said=None, ask=None, fast=False, extra=(), env=None, home=None, 
             out = (ex.stdout.decode() if isinstance(ex.stdout, bytes) else ex.stdout or "") + "\n[TIMED OUT]\n"
             process = {"exit": None, "timeout": True}
         requests = [json.loads(l) for l in open(log)] if os.path.exists(log) else []
-        records = open(e["ZB_EVAL_RECORDS"], encoding="utf-8").read() if os.path.exists(e["ZB_EVAL_RECORDS"]) else None
+        records_file = e.get("ZB_EVAL_RECORDS")
+        records = open(records_file, encoding="utf-8").read() if records_file and os.path.exists(records_file) else None
         r = Run(out, requests, records, ([ask] if ask is not None else []) + [x for x in said or [] if x.strip() and x != "/save"], process)
-        if r.record_problems or records is None:
+        if records_file and (r.record_problems or records is None):
             check("the run's records file is there and reads as the scorer reads it (%s)" % (ask or "chat"), False, r.record_problems or "no file")
         r.trace_text = open(state + "/trace.jsonl").read() if os.path.exists(state + "/trace.jsonl") else ""
         r.trace = [json.loads(l) for l in r.trace_text.splitlines() if l.strip()]
@@ -1434,6 +1440,38 @@ def memory_after_search():
           t[1]["results"])
     check(n + ": the plain yes saves it, and its say is spoken", t[2]["results"] == ["saved as memory 1"] and t[2]["answer"] == "I'll remember that.", t[2])
     check(n + ": it is saved once", kept == ["Wants to visit the Louvre on Sunday"], kept)
+
+
+@scenario
+def new_conversation_during_tool():
+    # DEL twice while a slow web search runs (--new-at-tool; the stand-in web's tavily_slow answers after 6.5 s), then a
+    # request typed while the search may still be running (ZB-127). Nothing of the old request reaches the new
+    # conversation: neither the search's result (a tool message answering no call, which a service refuses) nor its
+    # words. The typed request is not taken as steering for the cancelled one, which would never answer it: it is
+    # answered on its own, and the memory it asks for is saved at once (nothing from outside is in view).
+    web = subprocess.Popen([sys.executable, "-I", os.path.join(TESTS, "mocks", "fake_web.py")], stdin=subprocess.PIPE,
+                           stdout=subprocess.PIPE, text=True, env=netguard.mock_env())
+    kept = []
+    try:
+        port = web.stdout.readline().split()[2]
+        script = {"rules": [{"when": {"said": "louvre", "last": "user"}, "reply": calls(("web_search", {"query": "louvre opening hours sunday"}))},
+                            {"when": {"said": "tea", "last": "user"}, "reply": calls(("memory_save", {"text": "Likes tea", "say": "I'll remember that."}))}],
+                  "default": {"text": "The Louvre opens at nine."}}
+        r = run(script, ask="when does the louvre open on sunday", extra=["--new-at-tool", "500:remember that i like tea"],
+                settings={"search": [{"kind": "tavily", "key": "stand-in"}]}, env={"ZB_EXP_WEB": "http://127.0.0.1:%s/tavily_slow" % port},
+                records=False, inspect=lambda st: kept.extend(saved_memories(st)))
+    finally:
+        web.stdin.close()
+        web.wait(timeout=10)
+    n = "a new conversation while a slow tool runs"
+    check(n + ": it came while the search ran, which it cut short", "[new conversation +" in r.out and len(r.turns) == 2 and
+          [x[:5] for x in r.turns[0]["results"]] == ["ERROR"], r)
+    last = r.messages(len(r.requests)) if len(r.requests) == 2 else []
+    check(n + ": the typed request is the next one sent, alone in its conversation", [m["role"] for m in last] == ["system", "user"] and
+          text_of(last[-1]).endswith("] remember that i like tea"), r)
+    check(n + ": nothing of the old request is in it", last and "louvre" not in json.dumps(last).lower(), last)
+    check(n + ": it is not taken as steering, and gets its own answer", "[steer]" not in r.out and r.answer == "I'll remember that.", r)
+    check(n + ": the memory is saved at once", kept == ["Likes tea"], kept)
 
 
 def photo_says(sign, then):
