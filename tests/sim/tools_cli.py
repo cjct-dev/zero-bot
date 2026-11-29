@@ -429,6 +429,9 @@ def run_all(root):
     ok(li, "list", {"action": "show"}, '"list":"Packing"', '"items":["Socks","charger"]')
     ok(li, "list", {"action": "show", "list": "to-do"}, '"items":["Call the bank"]')
     ok(li, "list", {"action": "remove", "items": ["the milk", "socks"]}, '{"item":"Milk","list":"Shopping"}', '{"item":"Socks","list":"Packing"}')
+    error(li, "list", {"action": "remove", "items": ["bread"], "say": "I've replaced the bread with rolls."},
+          "removing takes items off a list and puts nothing on it", "send the add of the new one first")
+    check("a remove refused for its say takes nothing off", any(i["text"] == "Bread" for l in saved() for i in l["items"]), saved())
     error(li, "list", {"action": "remove", "list": "shopping", "items": ["butter"]}, "'butter' is not on the Shopping list, which holds 'Eggs' and 'Bread'")
     ok(li, "list", {"action": "clear", "list": "packing"}, '"cleared":"Packing"', '"items_removed":1')
     error(li, "list", {"action": "clear"}, "say which list to clear (list)")

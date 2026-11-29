@@ -70,7 +70,8 @@ std::string weekday_slip(const json &a, Context &ctx, time_t when, const char *f
 // `fix` what to do). The claim stands when something was set or changed earlier in this request
 // (the new reminder first, then the old one cancelled). Only English, only words that say something
 // new was set or moved, and not in a question ("Shall I set a new one for 10?"): "Cancelled your
-// 9 o'clock reminder" and "It is now cancelled" pass.
+// 9 o'clock reminder" and "It is now cancelled" pass. A list's remove too: "correction, it's 24" got the old
+// note taken off alone, with say "Corrected, your locker is number 24." (ZB-124's live runs), and nothing on.
 std::string claims_new(const json &a, Context &ctx, const std::string &done, const std::string &fix) {
     if (!controls::on(controls::CancelClaims)) return "";
     static const char *const makers[] = {"reminder:set", "calendar_add", "calendar_update", "timer:start", "timer:add_time",
@@ -78,8 +79,9 @@ std::string claims_new(const json &a, Context &ctx, const std::string &done, con
     for (const std::string &w : ctx.worked)
         if (std::find(std::begin(makers), std::end(makers), w) != std::end(makers)) return "";
     static const std::regex claim(
-        "\\b(instead|moved|rescheduled|(changed|updated|switched|pushed|brought) (it |that |this |them |the [a-z]+ )?"
-        "(to|for|back|forward)|now (at|for|due|set (for|to|at))|new (time|date|reminder|event|timer|one) (at|for|on|is)|"
+        "\\b(instead|moved|rescheduled|corrected|replaced|swapped|"
+        "(changed|updated|switched|pushed|brought) (it |that |this |them |the [a-z]+ )?(to|for|back|forward)|"
+        "now (at|for|due|set (for|to|at))|new (time|date|reminder|event|timer|one) (at|for|on|is)|"
         "(i've|i have|i'll|i will) (set|added|made|booked|scheduled|moved)|(i'll|i will) remind you|you'll be reminded|"
         "you will be reminded)\\b");
     const std::string m = claimed(plain_say(a), claim);

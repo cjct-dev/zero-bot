@@ -599,6 +599,15 @@ void test_list_tool(const std::string &tmp) {
               "ERROR: 'butter beans' is not on the Shopping list, which holds 'Eggs', 'Oat milk', 'Peanut butter' and '6 eggs'");
     CHECK_HAS(list_text({{"action", "remove"}, {"items", json::array({"call the bank"})}}), "\"list\":\"To-do\"");
     CHECK_HAS(list_text({{"action", "remove"}, {"list", "shopping"}}), "items is required for remove");
+    // A remove whose say claims something new is refused, nothing taken off, unless this request put something on.
+    const json swap = {{"action", "remove"}, {"list", "shopping"}, {"items", json::array({"oat milk"})},
+                       {"say", "Corrected, it's soya milk now."}};
+    CHECK_HAS(list_text(swap), "ERROR: removing takes items off a list and puts nothing on it, but say claims more");
+    CHECK(items_on("Shopping").size() == 4);
+    tools::Context after_add;
+    after_add.worked = {"list:add"};
+    CHECK_HAS(tools::make_list().run(swap, after_add), "\"removed\"");
+    add("shopping", {"Oat milk"});
     // clear: only a list named, and only one there is.
     CHECK_HAS(list_text({{"action", "clear"}}), "ERROR: say which list to clear (list): the lists are Shopping (4 items)");
     CHECK_HAS(list_text({{"action", "clear"}, {"list", "packing"}}), "ERROR: there is no list called 'packing'");

@@ -7,6 +7,7 @@
 #include <map>
 
 #include "agent/consent.h"
+#include "agent/tools/say_checks.h"
 #include "agent/tools/sensitive.h"
 #include "core/store.h"
 
@@ -276,10 +277,15 @@ std::string show(const json &a) {
     return reply(out);
 }
 
-std::string remove(const json &a) {
+std::string remove(const json &a, Context &ctx) {
     std::vector<std::string> said;
     if (const std::string err = items_arg(a, said); !err.empty()) return fail(err);
     if (said.empty()) return fail("items is required for remove: which items to take off. To empty a whole list, use clear");
+    if (const std::string more = claims_new(a, ctx, "removing takes items off a list and puts nothing on it",
+                                            "To change an item, send the add of the new one first and this remove after it, "
+                                            "in one reply; or send say naming only what was taken off");
+        !more.empty())
+        return fail(more);
     const std::vector<UserList> lists = Store::get().lists();
     std::string err;
     const std::string name = named_list(a, lists, err);   // none named: each item is looked for on every list
@@ -345,10 +351,10 @@ std::string clear(const json &a) {
     return reply({{"cleared", name}, {"items_removed", Store::get().clear_list(name)}});
 }
 
-std::string t_list(const json &a, Context &) {
+std::string t_list(const json &a, Context &ctx) {
     const std::string action = util::lower(str_arg(a, "action"));
     if (action == "add") return add(a);
-    if (action == "remove") return remove(a);
+    if (action == "remove") return remove(a, ctx);
     if (action == "show") return show(a);
     if (action == "clear") return clear(a);
     return fail("action must be add, remove, show or clear");
@@ -369,9 +375,9 @@ Tool make_list() {
     return {"list", "Lists",
             "Lists the user keeps: shopping, to-do, notes, or any other they name. add puts items on a list, several at "
             "once; remove takes them off; show reads a list (every list when none is named); clear empties one. With no "
-            "list named, add uses the shopping list. A note for later ('note that I parked on level 3') goes on notes and "
-            "is read back with show ('where did I park?'). Not for lasting facts about the user (memory_save) or anything "
-            "at a time (reminder). Calling this is the only way a list is changed or read.",
+            "list named, add uses the shopping list. A short-lived note ('note that I parked on level 3') goes on notes and "
+            "is read back with show ('where did I park?'). A lasting fact about the user, however it is said, is for "
+            "memory_save; anything at a time is a reminder. Calling this is the only way a list is changed or read.",
             obj({{"action", E("What to do", {"add", "remove", "show", "clear"})},
                  {"list", S("The list's name as the user said it ('shopping', 'to-do', 'notes', 'packing'); leave out when "
                             "they named none")},

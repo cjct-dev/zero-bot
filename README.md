@@ -150,8 +150,8 @@ all together ("clear my packing list").
   them all, and something taken off with no list named is looked for on every list.
 - **Notes** are a list too: "note that I parked on level 3", then "where did I park?". Unlike a
   memory (below), a list is not sent with every request: the assistant reads it only when you ask.
-  Lasting facts about you ("remember that I'm allergic to shellfish") are memories; things to buy or do
-  and notes for later are lists.
+  Lasting facts about you ("remember that I'm allergic to shellfish", "note that my car is a blue Golf") are
+  memories, however you put them; things to buy or do and short-lived notes are lists.
 - A list's name is matched loosely: "groceries" is the shopping list, "presents" is "Christmas
   presents". *Settings → Your data → Lists* shows each list and what is on it, to take one thing off
   (a long note shown whole) or clear a list.

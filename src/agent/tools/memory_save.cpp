@@ -92,7 +92,7 @@ std::string t_memory_save(const json &a, Context &) {
 Tool make_memory_save() {
     return {"memory_save", "Remembering",
             "Save a lasting fact about the user so it is available in every future conversation: preferences, "
-            "diet, allergies, names, anything they ask you to remember. Things to buy or do, and notes for later "
+            "diet, allergies, names, anything they ask you to remember. Things to buy or do, and short-lived notes "
             "('I parked on level 3'), go on a list instead. Calling this is the only way "
             "something is remembered; nothing is kept otherwise. One fact per call, written so it makes sense on its "
             "own. Use replace_id to correct an existing memory instead of adding a duplicate.",
