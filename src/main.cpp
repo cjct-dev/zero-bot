@@ -76,7 +76,7 @@ const Option kOptions[] = {
     {"--at-tool", "MS:new|esc[:text]", 1, "with --ask/--ask-wav/--chat: MS ms after the first tool starts (while it runs;\n"
                                           "0: as it starts, before it runs), start a new conversation as DEL twice does\n"
                                           "(new) or cancel the request as ESC does (esc), then type `text`; with new, run\n"
-                                          "without ZB_EVAL_RECORDS (a request cut in two cannot be recorded)",
+                                          "without the evaluator's records (a request cut in two cannot be recorded)",
      [](Args &a, char **v, int &i, int) { a.at_tool = v[++i]; }},
     {"--home-refresh", "", 0, "read names and states from the saved smart-home devices on this network\n"
                               "(ZB_TEST_NETWORK=1: a stand-in network where only 127.x devices are contacted)",
