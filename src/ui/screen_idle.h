@@ -1,7 +1,7 @@
 // When the screen dims and when it goes off: the backlight dims after 45 seconds unused, and the
 // screen goes off (drawn black, backlight off, nothing drawn) after the minutes set under
 // Device > Screen off after, against burn-in. Anything the user should see wakes it. And when a scene
-// of the art (ui/art) is in front of the chat: it comes by itself while something plays, after 20
+// of the art (ui/art) is in front of the chat: it comes by itself while something plays, after 5
 // seconds unused, and keeps the screen on (dimmed) for as long as it is there. No screen code here, so
 // it is tested without one (tests/unit/screen_idle_test.cpp); the app does what it says.
 #pragma once
@@ -14,7 +14,7 @@ enum class Light { Lit, Dimmed, Off };   // in order: each is darker than the on
 
 constexpr unsigned long kDimAfterMs = 45000;   // idle time before the backlight dims
 constexpr int kDimPercent = 10;                // the backlight while dimmed
-constexpr unsigned long kSceneAfterMs = 20000; // idle time before a scene comes (back) in front of the chat
+constexpr unsigned long kSceneAfterMs = 5000;  // idle time before a scene comes (back) in front of the chat
 
 // The choices for "Screen off after", in minutes; 0 is never. The default is 5.
 const std::vector<int> &off_choices();

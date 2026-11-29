@@ -293,7 +293,7 @@ to the other over 20 minutes. Which picture plays:
 - during a [breathing exercise](#breathing-exercise), a sun or a moon that grows and shrinks with your
   breath.
 
-The picture of what plays comes by itself after 20 seconds without a key, and any key takes you back
+The picture of what plays comes by itself after 5 seconds without a key, and any key takes you back
 to the conversation at once with a short dissolve, while the key does its own job too (**TAB** starts
 listening straight away). It never comes over settings, text being typed, the breathing exercise or a timer's alarm.
 While it shows, the screen dims after 45 seconds as usual but does not go off at *Screen off
@@ -381,7 +381,7 @@ Say "play Harbour FM" or "put on the jazz station"; "stop the radio" or **ESC** 
 radio pauses while you talk and while the assistant answers, then rejoins the live broadcast.
 **fn**+**Q** (or plain **Q** on the conversation screen) pauses and resumes, **fn**+**W** and
 **fn**+**E** (or **W** and **E**) move to the previous and next station in your list, and the
-status bar shows the station's name. Left alone for 20 seconds, the screen shows the station's
+status bar shows the station's name. Left alone for 5 seconds, the screen shows the station's
 picture (see *Dynamic art* under [Settings](#settings)). If a stream stops and cannot
 be joined again (the station is off the air, the Wi-Fi has gone), a note on the screen says so. A
 stream does not say what is on; with web search, the assistant can look the schedule up.

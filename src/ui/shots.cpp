@@ -844,9 +844,9 @@ unsigned long dissolve(App &app, const App::Playing &what, unsigned long from) {
     return from + art::kSteps * art::kStepMs;
 }
 
-// The radio's scene comes in front of the chat 20 s after the last use, dissolving in 50 ms steps, and plays at 4
+// The radio's scene comes in front of the chat 5 s after the last use, dissolving in 50 ms steps, and plays at 4
 // frames a second with the main loop asleep in between; while it shows, the screen dims but stays on past "Screen off
-// after"; a key takes it away with a dissolve, after which nothing is composed and nothing is due; 20 s later it is
+// after"; a key takes it away with a dissolve, after which nothing is composed and nothing is due; 5 s later it is
 // back. `t` is left at that moment.
 bool art_comes_and_goes(App &app, const App::Playing &radio, unsigned long &t) {
     app.wake_screen(t);
@@ -873,12 +873,12 @@ bool art_comes_and_goes(App &app, const App::Playing &radio, unsigned long &t) {
     app.follow_art(t, radio);
     const bool back = app.art.in_front();
     if (!(waits && comes && plays && kept_on && leaves && rests && back))
-        fprintf(stderr, "the radio's scene came or went wrongly (waits 20 s %d, comes %d, plays %d, keeps the screen on %d, leaves on a "
-                        "key %d, rests while away %d, back after 20 s %d)\n", waits, comes, plays, kept_on, leaves, rests, back);
+        fprintf(stderr, "the radio's scene came or went wrongly (waits 5 s %d, comes %d, plays %d, keeps the screen on %d, leaves on a "
+                        "key %d, rests while away %d, back after 5 s %d)\n", waits, comes, plays, kept_on, leaves, rests, back);
     return waits && comes && plays && kept_on && leaves && rests && back;
 }
 
-// From `t`, 20 s or more after the last use: the scene never comes over the menu, the alarm banner lies over it, and
+// From `t`, 5 s or more after the last use: the scene never comes over the menu, the alarm banner lies over it, and
 // it does not come with Dynamic art off, or set to "When plugged in" on battery.
 bool art_stays_behind(App &app, const App::Playing &radio, unsigned long t) {
     app.open_menu();

@@ -218,7 +218,7 @@ App::Playing App::song_playing(const std::string &path) {
 
 // On every pass of the main loop: the breathing screen's scene, or its counter, as Dynamic art allows; the scene of
 // what plays (the city in its weather), when Dynamic art allows it; whether it is in front of the chat
-// (screen_idle.h: after 20 s unused, never over what the user has in front of it); its next frame or dissolve step.
+// (screen_idle.h: after 5 s unused, never over what the user has in front of it); its next frame or dissolve step.
 // Under the menu or the breathing screen, or on a dark screen, nobody would see it dissolve: it goes at once. A key
 // (wake_screen) is a use, so the scene dissolves in the same pass that the key did its job in.
 void App::follow_art(unsigned long now, const Playing &what) {
