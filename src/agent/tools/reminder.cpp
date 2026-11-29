@@ -88,8 +88,8 @@ Tool make_reminder() {
     return {"reminder", "Reminders",
             "Reminders and alarms at a clock time or on a date: then the device chimes and speaks the message, or for "
             "an alarm rings until a key. set needs the day and the time ('remind me at 6 on Friday to call the bank'; "
-            "'wake me at half six' and 'set an alarm for 7', with alarm; 'remind me every Tuesday at 7pm to put the "
-            "bins out', with repeat); if the user gave no time, ask when. Anything counted down from now ('in 20 "
+            "'wake me at half six' (06:30) and 'set an alarm for 7', with alarm; 'remind me every Tuesday at 7pm to "
+            "put the bins out', with repeat); if the user gave no time, ask when. Anything counted down from now ('in 20 "
             "minutes', 'in an hour') is a timer instead. list gives each reminder with its id; cancel takes that id. "
             "Calling this is the only way a reminder is set or cancelled. It fires only while this app is running.",
             obj({{"action", E("What to do", {"set", "list", "cancel"})},
