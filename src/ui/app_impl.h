@@ -200,6 +200,7 @@ struct App {
     void shots_radio(Shots &shots);
     void shots_web_search(Shots &shots);
     void shots_dark_settings(Shots &shots);
+    void shots_cards(Shots &shots);
     bool diagnostics_shots(Shots &shots);   // DIAGNOSTICS (temporary)
     void shots_idle(Shots &shots);          // checked, not pictured: last
 };

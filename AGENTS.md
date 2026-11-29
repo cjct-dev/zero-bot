@@ -44,7 +44,8 @@ src/agent/          the request loop (agent: Agent::Turn and its steps), what th
                     reply for and the notes it sends the model (guards), the small-model controls
                     (controls), service client (llm; reading the reply stream: llm_stream.h),
                     system prompt (prompt), sentence queue for speech (speech), the cli build's
-                    measurement switches (experiment), arithmetic (calc), the user's yes (consent: the
+                    measurement switches (experiment), arithmetic (calc), what a result shows on the screen
+                    besides its words (card: a title and rows, joined by group; no screen code), the user's yes (consent: the
                     questions that wait for it, the text from outside that makes a change or a
                     memory wait for it, what counts as putting a question and as a plain yes), and
                     the tools: tools.h
@@ -88,7 +89,7 @@ src/ui/             the app controller: app.cpp (wiring, the agent's events, rec
                     reminders, the screen's light, the art's scene of what plays: playing,
                     follow_art, the periodic work), app_impl.h (the App struct,
                     shared by those and shots.cpp only), shots.cpp (--shots, one function per
-                    group of screens); chat screen (chat_view), menu system (menu); settings
+                    group of screens); chat screen (chat_view; a result's card in it, card_view), menu system (menu); settings
                     pages: settings_pages.cpp (the top page and sections, the status page, the
                     key guide, pick_model), settings_data.cpp (Your data), settings_home.cpp
                     (Smart home), settings_search.cpp (Web search, built from the search services'
@@ -182,6 +183,9 @@ twice; diagnostic, temporary, see section 7).
    `Budget`): stream a reply, run any tool calls, repeat.
 3. When the request had spoken input, text streams sentence by sentence into `SpeechQueue`, which
    synthesizes and plays it; a typed request's answer is only shown (Typed or spoken, below).
+4. Once the request is answered, the cards its results made (`src/agent/card.h`, `tools::Context::cards`) go to
+   the chat after the answer, once (`Turn::show_cards`, from `next_request` and the end of a spent budget); a
+   request cancelled, talked over or cut short by the service shows none.
 
 Things in that loop that exist for a reason; do not remove them without re-running the tests:
 
@@ -1013,7 +1017,13 @@ network uses `fetch_json` from `tools/web.h`, with its address through `experime
 retries what is safe; `Fetch` sets headers, a body, the deadline and attempts, and `Fetched` says what came
 back). If success is fully known from the arguments, give it `takes_say(note,
 when)`: the registry adds the "say" parameter, and `when` picks the calls whose say is spoken
-without the model reading the result. `offered` and `spec` are for a tool offered only sometimes
+without the model reading the result. A tool whose result is worth seeing at a glance (the weather, a share's price)
+adds a card, `card::add(ctx.cards, ...)` (`src/agent/card.h`: a title and a few rows, an icon; a group joins the
+cards of several calls), on its way to a result that worked, filled from the very values its text is made of so that
+card and words cannot disagree; nothing the model reads changes (its result, description and schema stay byte for
+byte), `tools::run` drops the card of a call that fails, and `ui/card_view` draws it after the answer. Check its
+figures against the result in `tests/sim/tools_cli.py` (`cards_match`; `--tool` prints the cards on standard error)
+and give its arrangement a frame in `App::shots_cards`. `offered` and `spec` are for a tool offered only sometimes
 (web search needs a service set up: `search::configured`) or whose schema is made from the user's data
 (smart_home, radio). Then one
 line, `X(<name>)`, in `ZB_TOOLS` in `src/agent/tools/registry.cpp`, where the order is the order the

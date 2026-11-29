@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <ctime>
 
 #include "agent/experiment.h"
 #include "agent/tools/web.h"
@@ -11,6 +13,55 @@
 namespace tools {
 
 namespace {
+
+// A price as the card shows it: thousands grouped, with two decimals (four under 1, none from 1,000 up, which keeps an
+// index or a price in pence as short as a share's).
+std::string price_text(double p) {
+    const int decimals = std::fabs(p) >= 1000 ? 0 : p != 0 && std::fabs(p) < 1 ? 4 : 2;
+    char buf[64];
+    snprintf(buf, sizeof(buf), "%.*f", decimals, p);
+    std::string s = buf;
+    const size_t digits = s[0] == '-' ? 1 : 0;
+    for (size_t at = std::min(s.find('.'), s.size()); at > digits + 3; at -= 3) s.insert(at - 3, ",");
+    return s;
+}
+
+// When a price is from, short enough for the card: "at 16:00" today, "Fri 16:00" this week, else the day.
+std::string quoted_at(time_t when) {
+    const time_t now = time(nullptr);
+    if (util::start_of_day(when) == util::start_of_day(now)) return "at " + util::format_time(when, "%H:%M");
+    return now - when < 6 * 86400 ? util::format_time(when, "%a %H:%M") : util::short_day(when);
+}
+
+// The share's row on the card (agent/card.h), from the figures of its result: the price as quoted (pence with a p),
+// its move, the day's range and when the price is from. The shares of a request join one card for each kind of
+// change they give, the day's or five days' (its heading says which).
+card::Card share_card(const json &out, time_t when) {
+    const std::string symbol = out["symbol"].get<std::string>();
+    const std::string currency = util::truncate_utf8(clean_text(out["currency"].get<std::string>()), 8, "");
+    const bool pence = currency == "GBp", today = out.contains("change_percent_today");
+    card::Row r;
+    r.key = r.label = symbol;
+    r.name = out["name"].get<std::string>();
+    r.value = price_text(out["price"].get<double>()) + (pence ? "p" : "");
+    r.unit = pence ? "" : currency;
+    if (today || out.contains("change_percent_5_days")) {
+        const double change = out[today ? "change_percent_today" : "change_percent_5_days"].get<double>();
+        char buf[32];
+        snprintf(buf, sizeof(buf), "%.2f%%", std::fabs(change));
+        r.detail = buf;
+        r.tone = change > 0 ? 1 : change < 0 ? -1 : 0;
+        r.extra = today ? "today" : "in 5 days";
+    }
+    card::Card c;
+    c.group = today ? "Shares" : "Shares, 5-day change";
+    c.title = r.name.empty() ? symbol : r.name;
+    c.lines.push_back(when ? symbol + ", " + quoted_at(when) : symbol);
+    const double low = out["day_low"].get<double>(), high = out["day_high"].get<double>();
+    if (low > 0 && high > 0) c.lines.push_back("Day " + price_text(low) + " – " + price_text(high));
+    c.rows.push_back(r);
+    return c;
+}
 
 std::string t_stock(const json &a, Context &ctx) {
     std::string symbol = util::truncate_utf8(str_arg(a, "symbol"), 80, "");
@@ -54,6 +105,7 @@ std::string t_stock(const json &a, Context &ctx) {
     else if (prev > 0)
         out["change_percent_5_days"] = std::round((price - prev) / prev * 10000) / 100;
     if (jget(m, "currency", std::string()) == "GBp") out["note"] = "price is in pence";
+    card::add(ctx.cards, share_card(out, static_cast<time_t>(when)));
     return out.dump();
 }
 

@@ -25,7 +25,9 @@ else. search_answers: what the services built in make of answers no fixture hold
 that say nothing, the wrong shape, Brave's rate-limit figures and error codes, a /usage error). home_place: the home
 city's place for the scenes' dusk and night (zero_bot --dusk), looked up by the city's name alone, kept and not asked
 for again, left unknown when the service does not know the city, cannot be reached or answers with a place off the
-globe, and set aside for a zone the user set elsewhere. A tool call's arguments
+globe, and set aside for a zone the user set elsewhere. cards_match: the cards the weather and stock_price tools add for
+the screen (zero_bot --tool prints them on standard error) hold their result's own figures, rounded as the screen shows
+them, and a call that fails adds none. A tool call's arguments
 and a web service's answer nested deeper than 32 levels are not read (nested_too_deep, against a local server of its
 own). no_real_web runs
 one case through the live sets' own runner
@@ -36,7 +38,9 @@ one, and a case whose environment holds a real key is refused before the app sta
 
 usage: tests/sim/tools_cli.py [path/to/zero_bot]          (default: build/cli/zero_bot)
 """
+import datetime
 import json
+import math
 import re
 import os
 import shutil
@@ -118,6 +122,17 @@ def ok(state, name, args, *wanted, **extra):
     out = expect(state, name, args, *wanted, **extra)
     check("%s %s works" % (name, json.dumps(args)[:60]), not out.startswith("ERROR"), out[:300])
     return out
+
+
+def with_cards(state, name, args, **extra):
+    """A tool's result, alone on standard output as the model reads it, and the cards it adds for the screen
+    (agent/card.h), which zero_bot --tool prints on standard error, one "card: {json}" line each."""
+    text = json.dumps(args, ensure_ascii=False)
+    p = subprocess.run([APP, "--tool", name, text], env=state.env(**extra), capture_output=True, timeout=60)
+    out = p.stdout.decode("utf-8", "replace").strip()
+    check("%s %s exits normally" % (name, text[:60]), p.returncode == 0, (p.returncode, out[:200]))
+    cards = [json.loads(l[len("card: "):]) for l in p.stderr.decode("utf-8", "replace").splitlines() if l.startswith("card: ")]
+    return out, cards
 
 
 def main():
@@ -1296,6 +1311,7 @@ def guards(root):
                 check("weather (%s): today's rain chance, then tomorrow's line ends '%s'" % (fixture, tomorrow),
                       len(days) == 2 and days[0].endswith("%") and days[1].endswith(tomorrow) and
                       ("not given" in out) == (fixture == "rainmissing"), days)
+            cards_match(g, line[2])
         del trap.seen[:]
         error(g, "web_search", {"query": "when does the sun set"}, "web search is not available right now", ZB_EXP_WEB=trap.url + "/redirect",
               ZB_SEARCH_KEY="stand-in")
@@ -1305,6 +1321,95 @@ def guards(root):
         web.stdin.close()
         web.wait(timeout=10)
 
+
+
+def whole_degrees(text):
+    """A temperature as the card shows it: whole degrees, half away from zero (C's lround), a dash for none ("?")."""
+    if text == "?":
+        return "–"
+    d = float(text)
+    n = int(math.floor(abs(d) + 0.5))
+    return "%d°" % (-n if d < 0 else n)
+
+
+def price_text(p):
+    """A price as the card shows it: thousands grouped, two decimals (four under 1, none from 1,000 up)."""
+    return "{:,.{}f}".format(p, 0 if abs(p) >= 1000 else 4 if p and abs(p) < 1 else 2)
+
+
+def weather_icon(words):
+    """The card's picture for the result's words for the weather (the same weather code gave both)."""
+    for word, icon in (("thunderstorm", "storm"), ("snow", "snow"), ("rain", "rain"), ("drizzle", "rain"), ("fog", "fog"),
+                       ("cloudy", "cloud"), ("overcast", "cloud"), ("clear", "sun")):
+        if word in words:
+            return icon
+    return ""
+
+
+def cards_match(g, port):
+    """The result cards (ZB-126) say what the results say: the weather now and each day, and a share's price, change
+    and range, from the same answer of the stand-in web and rounded as the screen shows them. The result alone is on
+    standard output, as the model reads it; a call that fails adds no card."""
+    web = lambda fixture: "http://127.0.0.1:%s/%s" % (port, fixture)
+    now_re = re.compile(r"^(.+), (-?[\d.]+)C \(feels like (-?[\d.]+)C\), wind ([\d.]+) km/h, humidity \d+%$")
+    day_re = re.compile(r"^(\d{4}-\d\d-\d\d): (.+), (-?[\d.]+|\?) to (-?[\d.]+|\?)C, rain chance (?:(\d+)%|not given)$")
+    for fixture, days in (("default", 3), ("default", 7), ("weather_partial", 3)):
+        out, cards = with_cards(g, "weather", {"location": "Lisbon", "days": days}, ZB_EXP_WEB=web(fixture))
+        r = json.loads(out)
+        what = "weather card (%s, %d days)" % (fixture, days)
+        check(what + ": one card of a column a day, under the place", len(cards) == 1 and cards[0]["columns"] and
+              cards[0]["title"] == r["place"] and len(cards[0]["rows"]) == len(r["forecast"]) == days, cards)
+        if len(cards) != 1:
+            continue
+        c = cards[0]
+        m = now_re.match(r.get("now", ""))
+        want_now = (weather_icon(m.group(1)), whole_degrees(m.group(2)), m.group(1), "feels " + whole_degrees(m.group(3))) if m else ("",) * 4
+        check(what + ": the weather now", (c["now"]["icon"], c["now"]["value"], c["now"]["detail"], c["now"]["extra"]) == want_now,
+              (c["now"], r.get("now")))
+        for i, (row, line) in enumerate(zip(c["rows"], r["forecast"])):
+            d = day_re.match(line)
+            if not d:
+                check(what + ": a forecast line is as it was", False, line)
+                continue
+            weekday = datetime.date.fromisoformat(d.group(1)).strftime("%a")
+            want = (d.group(1), weather_icon(d.group(2)), whole_degrees(d.group(4)), whole_degrees(d.group(3)),
+                    d.group(5) + "%" if d.group(5) else "")
+            check(what + ": day %d's figures" % i, (row["key"], row["icon"], row["value"], row["detail"], row["extra"]) == want, (row, line))
+            check(what + ": day %d is named" % i, row["label"] == weekday or (i == 0 and row["label"] == "Today"), (row["label"], weekday))
+    out, cards = with_cards(g, "weather", {"location": "Lisbon", "days": 1}, ZB_EXP_WEB=web("default"))
+    r = json.loads(out)
+    m, d = now_re.match(r["now"]), day_re.match(r["forecast"][0])
+    check("weather card (one day): the weather now, large, with the day's range", len(cards) == 1 and not cards[0]["columns"] and m and d and
+          [(x["icon"], x["value"], x["detail"]) for x in cards[0]["rows"]] == [(weather_icon(m.group(1)), whole_degrees(m.group(2)),
+                                                                                  m.group(1)[0].upper() + m.group(1)[1:])] and
+          cards[0]["lines"] == ["High %s, low %s, rain %s%%" % (whole_degrees(d.group(4)), whole_degrees(d.group(3)), d.group(5)),
+                                "Feels %s, wind %d km/h" % (whole_degrees(m.group(3)), math.floor(float(m.group(4)) + 0.5))], (cards, r))
+    out, cards = with_cards(g, "weather", {"location": "Lisbon", "days": 1}, ZB_EXP_WEB=web("weather_partial"))
+    check("weather card (one day, no weather now): none", not out.startswith("ERROR") and cards == [], (out[:200], cards))
+    for args, fixture in (({"location": "Lisbon"}, "weather_error"), ({"location": "Atlantis-under-the-sea"}, "default")):
+        out, cards = with_cards(g, "weather", args, ZB_EXP_WEB=web(fixture))
+        check("weather %s (%s) fails and adds no card" % (args, fixture), out.startswith("ERROR") and cards == [], (out[:200], cards))
+
+    for symbol in ("AAPL", "Shell", "^IXIC"):
+        out, cards = with_cards(g, "stock_price", {"symbol": symbol}, ZB_EXP_WEB=web("default"))
+        r = json.loads(out)
+        what = "share card (%s)" % symbol
+        check(what + ": one card of one row", len(cards) == 1 and len(cards[0]["rows"]) == 1, cards)
+        if len(cards) != 1 or len(cards[0]["rows"]) != 1:
+            continue
+        c, row = cards[0], cards[0]["rows"][0]
+        pence = r["currency"] == "GBp"
+        today = "change_percent_today" in r
+        change = r["change_percent_today" if today else "change_percent_5_days"]
+        check(what + ": the price", (row["key"], row["label"], row["name"], row["value"], row["unit"]) ==
+              (r["symbol"], r["symbol"], r["name"], price_text(r["price"]) + ("p" if pence else ""), "" if pence else r["currency"]), (row, r))
+        check(what + ": the change", (row["detail"], row["tone"], row["extra"], c["group"]) ==
+              ("%.2f%%" % abs(change), (change > 0) - (change < 0), "today" if today else "in 5 days",
+               "Shares" if today else "Shares, 5-day change"), (row, r))
+        check(what + ": the day's range", c["lines"][1:] == ["Day %s – %s" % (price_text(r["day_low"]), price_text(r["day_high"]))] and
+              c["lines"][0].startswith(r["symbol"] + ", "), (c["lines"], r))
+    out, cards = with_cards(g, "stock_price", {"symbol": "ZZZZ"}, ZB_EXP_WEB=web("default"))
+    check("stock_price ZZZZ fails and adds no card", out.startswith("ERROR") and cards == [], (out[:200], cards))
 
 
 def no_real_web(root):

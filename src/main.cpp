@@ -90,7 +90,8 @@ const Option kOptions[] = {
     {"--follow-ups", "\"a|b|c\"", 1, "with --ask: send each of these as the previous answer begins, so that they\n"
                                      "are all handled inside one run",
      [](Args &a, char **v, int &i, int) { a.follow_ups = v[++i]; }},
-    {"--tool", "NAME 'JSON'", 1, "call one tool directly and print its result",
+    {"--tool", "NAME 'JSON'", 1, "call one tool directly and print its result; each card it adds for the screen\n"
+                                 "goes to standard error, one line of JSON after \"card: \"",
      [](Args &a, char **v, int &i, int argc) {
          a.tool_name = v[++i];
          if (i + 1 < argc) a.tool_args = v[++i];
@@ -721,11 +722,26 @@ int dusk_now(const Args &) {
     return 0;
 }
 
-// Calls one tool directly and prints its result (--tool).
+// A card's row as --tool prints it.
+json card_row(const card::Row &r) {
+    static const char *const kIcons[] = {"", "sun", "cloud", "rain", "snow", "storm", "fog"};   // card::Icon's order
+    return {{"key", r.key}, {"icon", kIcons[static_cast<int>(r.icon)]}, {"label", r.label}, {"name", r.name}, {"value", r.value},
+            {"unit", r.unit}, {"detail", r.detail}, {"extra", r.extra}, {"tone", r.tone}};
+}
+
+// Calls one tool directly and prints its result (--tool), alone on standard output as the model reads it; the cards
+// it adds for the screen (agent/card.h) go to standard error.
 int tool(const Args &a) {
     MusicLibrary::get().refresh(Settings::get().eff_music_dir());
     tools::Context ctx;
     puts(tools::run(a.tool_name, a.tool_args, ctx).c_str());
+    for (const card::Card &c : ctx.cards) {
+        json rows = json::array();
+        for (const card::Row &r : c.rows) rows.push_back(card_row(r));
+        const json shown = {{"group", c.group}, {"title", c.title}, {"lines", c.lines}, {"now", card_row(c.now)},
+                            {"rows", rows}, {"columns", c.columns}};
+        fprintf(stderr, "card: %s\n", shown.dump(-1, ' ', false, json::error_handler_t::replace).c_str());
+    }
     return 0;
 }
 

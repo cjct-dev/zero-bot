@@ -67,6 +67,9 @@ void App::wire_agent() {
     ev.answer_discard = [this] { uiq::post([this] { chat.discard_answer(); }); };
     ev.tool = [this](const std::string &label) { uiq::post([this, label] { chat.add_tool(label); }); };
     ev.error = [this](const std::string &m) { uiq::post([this, m] { chat.add_note(m, theme::kListen); }); };
+    ev.cards = [this](const std::vector<card::Card> &cards) {
+        uiq::post([this, cards] { for (const card::Card &c : cards) chat.add_card(c); });
+    };
     ev.breathe = [this](const std::string &pattern, int minutes) {
         uiq::post([this, pattern, minutes] { breath_pattern = pattern; breath_minutes = minutes; });
     };

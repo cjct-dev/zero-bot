@@ -39,6 +39,11 @@ is built in.
 | Smart-home devices on your own network | "Turn on the bed heater.", "Is the kettle on?", "Switch everything off." |
 | The device itself | "Turn your volume down to 40 percent." |
 
+The weather and share prices also show as a card in the conversation, after the answer: the weather now with
+the day's high and low, or a column a day for a forecast; a share's price and its rise (green, ▲) or fall (red, ▼).
+Several shares asked for together share one card, a line each (two to a line from five on, up to eight; the answer
+gives the rest). The answer itself is unchanged, and the card goes up with the conversation like any line of it.
+
 Weather, currency and share prices use free public services that need no account. Web search
 needs a key for [Tavily](https://tavily.com) or the [Brave Search API](https://brave.com/search/api/),
 or both: with two, the second answers whenever the first cannot.

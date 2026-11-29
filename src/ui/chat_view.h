@@ -3,6 +3,7 @@
 #include <deque>
 #include <string>
 
+#include "agent/card.h"
 #include "lvgl.h"
 #include "platform/keys.h"
 
@@ -22,6 +23,7 @@ public:
     void add_alert(const std::string &text);
     // With `owned`, the file is the row's own (a photo's thumbnail): it is deleted with the row.
     void add_image(const std::string &image_path, bool owned = false);
+    lv_obj_t *add_card(const card::Card &c);   // a result's card (agent/card.h), after the answer; returns the card
     void clear();
     void scroll(int dy);
     static constexpr int kLineScroll = 34, kPageScroll = 110;   // pixels a scroll key moves, by line and by page

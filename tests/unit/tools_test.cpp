@@ -8,7 +8,8 @@
 // that must), the hidden characters taken out of what is kept (and what ordinary text needs, kept), and
 // the user's yes to a memory saved, replaced or forgotten after text from outside, through the memory
 // tools themselves (agent/consent.h; the smart-home tests have its other uses), with the two kinds of
-// question kept apart.
+// question kept apart, and the result cards (agent/card.h): how a request's cards join, their arrangements, and
+// that a call that fails shows none, through tools::run with a stand-in registry (the one below).
 //
 // Built and run by tests/unit/run_unit.sh. Needs /bin/sh, sleep and ls; writes nothing outside the
 // temporary folder it is given.
@@ -28,12 +29,15 @@
 #include <cstdlib>
 #include <ctime>
 #include <fcntl.h>
+#include <functional>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <unistd.h>
 #include <vector>
 
 #include "agent/calc.h"
+#include "agent/card.h"
 #include "agent/consent.h"
 #include "agent/tools/common.h"
 #include "agent/tools/sensitive.h"
@@ -45,6 +49,52 @@
 namespace tools {
 Tool make_memory_save();     // memory_save.cpp
 Tool make_memory_delete();   // memory_delete.cpp
+
+// A stand-in registry for tools::run (run.cpp; the app's is registry.cpp, which needs every tool): tools that add a
+// card and then work, fail, fail as JSON or throw.
+namespace {
+card::Card share(const std::string &symbol, const std::string &price) {
+    card::Card c;
+    c.group = "Shares";
+    c.title = symbol + " Inc.";
+    c.lines = {symbol + ", at 16:00"};
+    card::Row r;
+    r.key = r.label = symbol;
+    r.value = price;
+    c.rows.push_back(r);
+    return c;
+}
+
+Tool card_tool(const std::string &name, std::function<std::string(Context &)> after) {
+    return {name, "Testing", "A test tool.", obj({{"symbol", S("A ticker")}}),
+            [after](const json &a, Context &ctx) {
+                card::add(ctx.cards, share(str_arg(a, "symbol"), "1.00"));
+                return after(ctx);
+            }};
+}
+
+const std::vector<Tool> &stand_in_tools() {
+    static const std::vector<Tool> t = {
+        card_tool("card_works", [](Context &) { return std::string("{\"price\": 1}"); }),
+        card_tool("card_fails", [](Context &) { return fail("no price for that ticker"); }),
+        card_tool("card_fails_as_json", [](Context &) { return std::string("{\"error\": \"no price\"}"); }),
+        card_tool("card_throws", [](Context &) -> std::string { throw std::runtime_error("the answer broke"); }),
+    };
+    return t;
+}
+}  // namespace
+
+const Tool *find(const std::string &name) {
+    for (const Tool &t : stand_in_tools())
+        if (t.name == name) return &t;
+    return nullptr;
+}
+
+json schema() {
+    json arr = json::array();
+    for (const Tool &t : stand_in_tools()) arr.push_back({{"type", "function"}, {"function", {{"name", t.name}}}});
+    return arr;
+}
 }  // namespace tools
 
 namespace {
@@ -554,6 +604,75 @@ void test_descriptors_without_close_range(const std::string &tmp) {
 #endif
 }
 
+// A request's cards: those of one group join into one card, its rows in the order they came and one with the same
+// key replaced where it stood; a card of no group stands alone; the arrangement follows the rows.
+void test_cards() {
+    g_test = "cards";
+    using tools::share;
+    std::vector<card::Card> cards;
+    card::Card weather;
+    weather.title = "Lisbon, Portugal";
+    weather.rows.resize(1);
+    card::add(cards, weather);
+    card::add(cards, share("AAPL", "231.40"));
+    card::add(cards, share("MSFT", "415.10"));
+    card::add(cards, weather);
+    card::add(cards, share("AAPL", "232.00"));
+    card::add(cards, card::Card());   // no rows: nothing to show
+    CHECK(cards.size() == 3);
+    CHECK(cards[0].title == "Lisbon, Portugal" && cards[2].title == "Lisbon, Portugal");
+    const card::Card &shares = cards[1];
+    CHECK(shares.rows.size() == 2 && shares.rows[0].key == "AAPL" && shares.rows[1].key == "MSFT");
+    CHECK(shares.rows[0].value == "232.00");                          // replaced where it stood
+    CHECK(shares.title == "AAPL Inc." && shares.lines == std::vector<std::string>{"AAPL, at 16:00"});   // the last one's
+    card::Card other = share("RR.L", "562.40p");
+    other.group = "Shares, 5-day change";                            // another group: a card of its own
+    card::add(cards, other);
+    CHECK(cards.size() == 4 && cards[3].rows.size() == 1);
+
+    // The arrangement by the number of rows, and the cap of kMaxRows with the rest counted.
+    auto with_rows = [](size_t n, bool columns) {
+        std::vector<card::Card> one;
+        for (size_t i = 0; i < n; ++i) card::add(one, share("S" + std::to_string(i), "1.00"));
+        one[0].columns = columns;
+        return one[0];
+    };
+    const struct { size_t rows; bool columns; card::Layout want; } kLayouts[] = {
+        {1, false, card::Layout::One}, {2, false, card::Layout::Table}, {4, false, card::Layout::Table},
+        {5, false, card::Layout::Pairs}, {8, false, card::Layout::Pairs}, {10, false, card::Layout::Pairs},
+        {1, true, card::Layout::One}, {2, true, card::Layout::Columns}, {7, true, card::Layout::Columns},
+        {8, true, card::Layout::Pairs},
+    };
+    for (const auto &l : kLayouts) {
+        const card::Card c = with_rows(l.rows, l.columns);
+        if (card::layout(c) != l.want) {
+            ++g_failures;
+            fprintf(stderr, "FAIL %s: %zu rows%s are arranged as %d, not %d\n", g_test, l.rows, l.columns ? " (columns)" : "",
+                    static_cast<int>(card::layout(c)), static_cast<int>(l.want));
+        }
+        ++g_checks;
+    }
+    const card::Card ten = with_rows(10, false);
+    CHECK(ten.rows.size() == 10 && card::shown(ten) == 8 && card::more(ten) == 2 && ten.rows[7].key == "S7");
+    CHECK(card::shown(with_rows(8, false)) == 8 && card::more(with_rows(8, false)) == 0);
+}
+
+// A call that fails shows nothing: the request's cards stay as they were before it, a card of the same group not
+// joined, whether the tool failed in words, as JSON or by throwing (tools::run).
+void test_failed_call_no_card() {
+    g_test = "a failed call's card";
+    tools::Context ctx;
+    CHECK(!tools::failed(tools::run("card_works", R"({"symbol": "AAPL"})", ctx)));
+    CHECK(ctx.cards.size() == 1 && ctx.cards[0].rows.size() == 1);
+    for (const char *name : {"card_fails", "card_fails_as_json", "card_throws"}) {
+        CHECK(tools::failed(tools::run(name, R"({"symbol": "MSFT"})", ctx)));
+        CHECK(ctx.cards.size() == 1 && ctx.cards[0].rows.size() == 1 && ctx.cards[0].rows[0].key == "AAPL");
+        CHECK(ctx.cards[0].title == "AAPL Inc.");
+    }
+    tools::Context fresh;
+    CHECK(tools::failed(tools::run("card_fails", R"({"symbol": "MSFT"})", fresh)) && fresh.cards.empty());
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -567,6 +686,8 @@ int main(int argc, char **argv) {
     test_question_pools();
     test_processes(tmp);
     test_descriptors_without_close_range(tmp);
+    test_cards();
+    test_failed_call_no_card();
     printf("tools: %d checks, %d failed\n", g_checks, g_failures);
     return g_failures ? 1 : 0;
 }

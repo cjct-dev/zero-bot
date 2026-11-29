@@ -5,7 +5,7 @@
 # countdown, the alarm and its player), the radio (the station file, the tool, the check of a
 # stream, the player's live mode), the keys (what each does on the chat screen, and the key guide),
 # when the screen dims and goes off, what the other tools stand on (calculator, dates, time
-# zones, helper programs, card and ID numbers, hidden characters, the user's yes), what every thread shares (one file saved by two threads, the settings,
+# zones, helper programs, card and ID numbers, hidden characters, the user's yes, the result cards), what every thread shares (one file saved by two threads, the settings,
 # all-day alerts when the clocks change, the store's lock while its files are written, the main
 # loop's sleep and what wakes it) and the small shared helpers (failure shape, battery,
 # Wi-Fi list, default route, monotonic count, start of a day, numeric and typed dates, an event's
@@ -54,9 +54,10 @@ TIMERS="src/core/timers.cpp src/core/store.cpp src/platform/audio.cpp src/platfo
 # tether) and audio.cpp.
 RADIO="src/core/radio.cpp src/core/tether.cpp"
 # The tools' foundations: the calculator, the check for card and ID numbers and the memory tools (with the store,
-# the settings and say's checks), with util.cpp, proc.cpp, sys.cpp and consent.cpp from above and common.cpp from SEARCH.
+# the settings and say's checks), the result cards and the tool runner (tools_test.cpp gives it a stand-in registry),
+# with util.cpp, proc.cpp, sys.cpp and consent.cpp from above and common.cpp from SEARCH.
 TOOLS="src/agent/calc.cpp src/agent/tools/sensitive.cpp src/agent/tools/memory_save.cpp src/agent/tools/memory_delete.cpp
-       src/agent/tools/say_checks.cpp"
+       src/agent/tools/say_checks.cpp src/agent/card.cpp src/agent/tools/run.cpp"
 # DIAGNOSTICS (temporary): the activity log and saved conversations, with util.cpp from above.
 DIAG="src/core/activity.cpp src/core/settings.cpp"
 # What an older version left behind (core_test), with util.cpp and proc.cpp from above.
@@ -109,6 +110,7 @@ for src in $RADIO; do radio_objs="$radio_objs $(obj_of "$src")"; done
 $WRAP $CXX -o "$OUT/radio_test" "$OUT/tests_unit_radio_test.o" $radio_objs $objs -lcurl -lcrypto -ldl -lpthread
 $WRAP $CXX -o "$OUT/tools_test" "$OUT/tests_unit_tools_test.o" "$(obj_of src/agent/calc.cpp)" "$(obj_of src/core/util.cpp)" \
     "$(obj_of src/platform/proc.cpp)" "$(obj_of src/agent/tools/sensitive.cpp)" "$(obj_of src/agent/tools/common.cpp)" \
+    "$(obj_of src/agent/card.cpp)" "$(obj_of src/agent/tools/run.cpp)" \
     "$(obj_of src/agent/consent.cpp)" "$(obj_of src/agent/tools/memory_save.cpp)" "$(obj_of src/agent/tools/memory_delete.cpp)" \
     "$(obj_of src/agent/tools/say_checks.cpp)" "$(obj_of src/core/store.cpp)" "$(obj_of src/core/settings.cpp)" \
     "$(obj_of src/platform/sys.cpp)" -lpthread
@@ -210,7 +212,7 @@ echo "=== diagnostics: saved conversations (temporary)"
 echo "=== radio"
 TMPDIR="$state" python3 -I tests/unit/radio_peer.py "$OUT/radio_test" || failed=1
 
-echo "=== tools: calculator, dates, time zones, helper programs, card and ID numbers, hidden characters, the user's yes"
+echo "=== tools: calculator, dates, time zones, helper programs, card and ID numbers, hidden characters, the user's yes, result cards"
 TZ=UTC "$OUT/tools_test" "$state" || failed=1
 
 echo "=== timers"

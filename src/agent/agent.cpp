@@ -356,6 +356,7 @@ private:
             failed_calls.clear();
             done_said.clear();
             tool_ctx.worked.clear();
+            tool_ctx.cards.clear();
         }
     };
 
@@ -400,6 +401,7 @@ private:
     Then finish_answer(Round &r);
 
     Then next_request();
+    void show_cards();
     int take_request(bool first, bool *spoken);
     void new_request();
     void set_spoken(bool spoken);
@@ -456,7 +458,10 @@ void Agent::Turn::run() {
     }
     // Leaving by running out of rounds means the last one asked to go round again, so nothing has
     // been said for this request. Say so rather than falling silent.
-    if (budget.spent() && !a_.cancel_) deliver(req_.done_said + "Sorry, that took more steps than I can do in one go. Please ask again.");
+    if (budget.spent() && !a_.cancel_) {
+        deliver(req_.done_said + "Sorry, that took more steps than I can do in one go. Please ask again.");
+        show_cards();
+    }
     speech_.end_of_answer();
 }
 
@@ -797,10 +802,20 @@ Agent::Turn::Then Agent::Turn::next_request() {
     // This request's answer is complete. Its speech plays out and lets go of the speaker and the music now,
     // not when the turn ends: the next request, typed while it was spoken, may take a while.
     speech_.end_of_answer();
+    show_cards();
     bool spoken = false;
     if (take_request(false, &spoken) == 0) return Then::Finish;
     set_spoken(spoken);
     return Then::NewRequest;
+}
+
+// The request is answered: what its results show besides the words (agent/card.h) goes to the screen once, after the
+// answer. Every end of a request that answers it comes here (next_request, and running out of rounds); a request
+// cancelled, talked over or cut short by the service shows none.
+void Agent::Turn::show_cards() {
+    std::vector<card::Card> cards;
+    cards.swap(req_.tool_ctx.cards);
+    if (!cards.empty() && !a_.cancel_ && a_.ev_.cards) a_.ev_.cards(cards);
 }
 
 // Input for a request of its own (the turn's first, or one typed or said while the last answer was given): how many

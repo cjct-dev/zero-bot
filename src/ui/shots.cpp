@@ -551,6 +551,138 @@ bool returned_setup_answers_ignored(Shots &shots) {
     return back_ok && test_ok && list_ok;
 }
 
+// Sample result cards (agent/card.h), as the weather and share-price tools fill them.
+card::Row day(const char *label, card::Icon icon, const char *high, const char *low, const char *rain) {
+    card::Row r;
+    r.key = r.label = label;
+    r.icon = icon;
+    r.value = high;
+    r.detail = low;
+    r.extra = rain;
+    return r;
+}
+
+card::Card weather_today() {
+    card::Card c;
+    c.title = "Lisbon, Portugal";
+    c.rows.resize(1);
+    c.rows[0].icon = card::Icon::Rain;
+    c.rows[0].value = "14°";
+    c.rows[0].detail = "Light rain";
+    c.lines = {"High 19°, low 12°, rain 70%", "Feels 12°, wind 15 km/h"};
+    return c;
+}
+
+// A forecast of `days` days (2 to 7); in Fahrenheit, a hot week's three-digit highs.
+card::Card forecast(size_t days, bool fahrenheit = false) {
+    using card::Icon;
+    card::Card c;
+    c.columns = true;
+    if (fahrenheit) {
+        c.title = "Phoenix, United States";
+        c.now.icon = Icon::Sun;
+        c.now.value = "104°F";
+        c.now.detail = "clear sky";
+        c.now.extra = "feels 101°";
+        c.rows = {day("Today", Icon::Sun, "108°", "82°", "0%"), day("Sun", Icon::Sun, "107°", "81°", "0%"),
+                  day("Mon", Icon::Cloud, "103°", "79°", "10%"), day("Tue", Icon::Sun, "101°", "78°", "5%"),
+                  day("Wed", Icon::Cloud, "99°", "77°", "20%"), day("Thu", Icon::Storm, "96°", "75°", "60%"),
+                  day("Fri", Icon::Sun, "102°", "78°", "")};
+    } else {
+        c.title = "Lisbon, Portugal";
+        c.now.icon = Icon::Rain;
+        c.now.value = "14°";
+        c.now.detail = "light rain";
+        c.now.extra = "feels 12°";
+        c.rows = {day("Today", Icon::Rain, "19°", "12°", "70%"), day("Sun", Icon::Cloud, "17°", "11°", "20%"),
+                  day("Mon", Icon::Sun, "18°", "10°", "0%"), day("Tue", Icon::Fog, "20°", "11°", "5%"),
+                  day("Wed", Icon::Storm, "16°", "12°", "80%"), day("Thu", Icon::Cloud, "8°", "-3°", "30%"),
+                  day("Fri", Icon::Snow, "-2°", "-12°", "")};   // Friday: the forecast gives no rain chance
+    }
+    c.rows.resize(days);
+    return c;
+}
+
+// A share's card as the tool makes it, joined into `cards` (card::add) as several calls of a request are.
+void quote(std::vector<card::Card> &cards, const char *symbol, const char *name, const char *price, const char *unit,
+           const char *change, int tone, bool today = true) {
+    card::Card c;
+    c.group = today ? "Shares" : "Shares, 5-day change";
+    c.title = name;
+    c.lines = {std::string(symbol) + ", at 16:00"};
+    card::Row r;
+    r.key = r.label = symbol;
+    r.name = name;
+    r.value = price;
+    r.unit = unit;
+    r.detail = change;
+    r.tone = tone;
+    r.extra = today ? "today" : "in 5 days";
+    c.rows.push_back(r);
+    card::add(cards, c);
+}
+
+// The first `n` of ten shares, in one card.
+card::Card shares(size_t n) {
+    std::vector<card::Card> cards;
+    const struct { const char *symbol, *name, *price, *unit, *change; int tone; } kTen[] = {
+        {"AAPL", "Apple Inc.", "231.40", "USD", "1.24%", 1}, {"MSFT", "Microsoft Corporation", "415.10", "USD", "0.31%", -1},
+        {"TSLA", "Tesla, Inc.", "342.80", "USD", "3.02%", 1}, {"RR.L", "Rolls-Royce Holdings plc", "562.40p", "", "0.84%", -1},
+        {"NVDA", "NVIDIA Corporation", "141.95", "USD", "2.10%", 1}, {"^FTSE", "FTSE 100", "8,262", "GBP", "0.00%", 0},
+        {"BTC-USD", "Bitcoin USD", "96,410", "USD", "4.70%", 1}, {"AMZN", "Amazon.com, Inc.", "207.89", "USD", "1.02%", -1},
+        {"GOOGL", "Alphabet Inc.", "171.20", "USD", "0.45%", 1}, {"META", "Meta Platforms, Inc.", "560.10", "USD", "1.80%", -1},
+    };
+    for (size_t i = 0; i < n && i < 10; ++i)
+        quote(cards, kTen[i].symbol, kTen[i].name, kTen[i].price, kTen[i].unit, kTen[i].change, kTen[i].tone);
+    return cards[0];
+}
+
+// Every word on a result card shows whole, inside the card and clear of the others: a label that wraps, sticks out
+// or lies over another fails the run. Only a name or a line of words may be cut short with dots (card_view).
+bool card_fits(lv_obj_t *card, const char *what) {
+    lv_obj_update_layout(card);
+    lv_area_t box;
+    lv_obj_get_coords(card, &box);
+    std::vector<lv_obj_t *> labels;
+    for (uint32_t i = 0; i < lv_obj_get_child_count(card); ++i)
+        if (lv_obj_check_type(lv_obj_get_child(card, static_cast<int32_t>(i)), &lv_label_class))
+            labels.push_back(lv_obj_get_child(card, static_cast<int32_t>(i)));
+    bool ok = !labels.empty();
+    for (size_t i = 0; i < labels.size(); ++i) {
+        lv_area_t a;
+        lv_obj_get_coords(labels[i], &a);
+        const bool inside = a.x1 > box.x1 && a.x2 < box.x2 && a.y1 > box.y1 && a.y2 < box.y2;
+        const bool whole = lv_label_get_long_mode(labels[i]) == LV_LABEL_LONG_MODE_DOTS || theme::label_fits(labels[i]);
+        bool clear = true;
+        for (size_t j = 0; j < i; ++j) {
+            lv_area_t b;
+            lv_obj_get_coords(labels[j], &b);
+            if (a.x1 <= b.x2 && b.x1 <= a.x2 && a.y1 <= b.y2 && b.y1 <= a.y2) clear = false;
+        }
+        if (!inside || !whole || !clear) {
+            fprintf(stderr, "the %s card's \"%s\" is not whole (%d), inside the card (%d) or clear of the words before it (%d)\n",
+                    what, lv_label_get_text(labels[i]), whole, inside, clear);
+            ok = false;
+        }
+    }
+    return ok;
+}
+
+// The next request pushes a result's card up, as it does every row of the chat (pictured).
+bool card_moves_up(Shots &shots, ChatView &chat, lv_obj_t *card) {
+    lv_area_t before, after;
+    lv_obj_get_coords(card, &before);
+    chat.add_user("And the weather in Lisbon?", false);
+    chat.add_tool("Checking the weather");
+    chat.footer_busy("Checking the weather", theme::kThink);
+    chat.set_status(Settings::get().agent_name, theme::kThink);
+    shots.snap("card-pushed-up");
+    lv_obj_get_coords(card, &after);
+    if (after.y1 < before.y1) return true;
+    fprintf(stderr, "the next request did not move the card up (from row %d to %d)\n", before.y1, after.y1);
+    return false;
+}
+
 // A bubble once kept the height of one line while its text wrapped onto a second, so the
 // last word vanished ("...cybersecurity" for "...cybersecurity news").
 bool bubbles_fit(ChatView &chat) {
@@ -860,6 +992,7 @@ int App::render_shots(const std::string &dir) {
     shots_settings(shots);
     shots_dark_settings(shots);
     shots.failed = diagnostics_shots(shots) || shots.failed;   // DIAGNOSTICS (temporary)
+    shots_cards(shots);
     shots_idle(shots);
     timers::fix_clock(0);
     return shots.failed ? 1 : 0;
@@ -929,6 +1062,63 @@ void App::shots_chat(Shots &shots) {
     chat.typing_begin("remind me at 7 to call the hot");
     chat.set_status(Settings::get().agent_name, theme::kFaint);
     snap("typing");
+}
+
+// Result cards (ZB-126): each arrangement as a row of the chat after its answer. Checked: every word on a card shows
+// whole inside it (card_fits), and the next request moves the card up like any row.
+void App::shots_cards(Shots &shots) {
+    auto snap = [&shots](const char *name) { shots.snap(name); };
+    bool &failed = shots.failed;
+    chat.set_now_playing("");
+    chat.set_timer("");
+    chat.set_indicators(true, false, 68, false, "18:42");
+    const auto shown = [&](const char *name, const char *asked, const char *tool, const char *answer, const card::Card &c,
+                           bool speaking) {
+        chat.clear();
+        exchange(chat, asked, tool, answer);
+        lv_obj_t *card = chat.add_card(c);
+        if (speaking) chat.footer_busy("Speaking   ·   TAB to interrupt", theme::kAccent);
+        else chat.footer_hints(keyguide::idle_hint(true));
+        chat.set_status(Settings::get().agent_name, speaking ? theme::kAccent : theme::kFaint);
+        snap(name);
+        if (!card_fits(card, name)) failed = true;
+        return card;
+    };
+    shown("card-weather-today", "Do I need an umbrella in Lisbon today?", "Checking the weather",
+          "Yes: light rain most of the day, 70 percent chance, 12 to 19 degrees.", weather_today(), true);
+    shown("card-weather-5-days", "What's the weather in Lisbon this week?", "Checking the weather",
+          "Rain today, then dry from Monday, up to 20 degrees on Tuesday. Storms likely on Wednesday.", forecast(5), true);
+    shown("card-weather-2-days", "And tomorrow?", "Checking the weather", "Cloudy tomorrow, 11 to 17 degrees.", forecast(2), false);
+    shown("card-weather-7-days", "And the week ahead?", "Checking the weather",
+          "A mixed week: rain today, storms on Wednesday and a cold snap by Friday, down to minus 12.", forecast(7), false);
+    shown("card-weather-fahrenheit", "What's the weather in Phoenix this week?", "Checking the weather",
+          "Hot and dry all week, 96 to 108 degrees, with a thunderstorm possible on Thursday.", forecast(7, true), false);
+    {
+        card::Card apple = shares(1);
+        apple.lines.push_back("Day 228.10 – 232.05");
+        shown("card-share-one", "How's the Apple share price doing?", "Checking the price",
+              "Apple is at 231.40 dollars, up 1.2 percent today.", apple, true);
+        std::vector<card::Card> one;
+        quote(one, "^BVSP", "IBOVESPA", "128,532", "BRL", "0.00%", 0, false);   // too wide for the 40 px figure
+        one[0].lines.push_back("Day 127,940 – 129,105");
+        shown("card-share-large-figure", "Where's the Bovespa at?", "Checking the price",
+              "The Bovespa is at 128,532, unchanged over the last five days.", one[0], false);
+    }
+    lv_obj_t *three = shown("card-shares-three", "Apple, Microsoft and Tesla?", "Checking the price",
+                            "Apple is up 1.2 percent at 231.40, Microsoft down slightly at 415.10, and Tesla up 3 percent at 342.80.",
+                            shares(3), true);
+    if (!card_moves_up(shots, chat, three)) failed = true;
+    shown("card-shares-four", "And Rolls-Royce?", "Checking the price",
+          "Rolls-Royce is down 0.8 percent at 562.40 pence.", shares(4), false);
+    shown("card-shares-five", "How are my shares doing?", "Checking the price",
+          "Mostly up: Tesla leads with 3 percent. Microsoft and Rolls-Royce are slightly down.", shares(5), false);
+    shown("card-shares-eight", "And with the FTSE, Bitcoin and Amazon?", "Checking the price",
+          "Bitcoin leads with 4.7 percent; the FTSE has not moved and Amazon is down 1 percent.", shares(8), false);
+    shown("card-shares-ten", "All ten of my shares?", "Checking the price",
+          "Five of ten are up. Alphabet is up 0.5 percent and Meta down 1.8 percent.", shares(10), false);
+    chat.clear();
+    chat.footer_hints(keyguide::idle_hint(true));
+    chat.set_status(Settings::get().agent_name, theme::kFaint);
 }
 
 void App::shots_dark_chat(Shots &shots) {
