@@ -1212,16 +1212,6 @@ def follow_up_fresh_budget():
 
 
 # ------------------------------------------------------------------ result cards (ZB-126)
-def stand_in_web():
-    """The stand-in web (tests/mocks/fake_web.py) on 127.0.0.1, for the tools that read the web: (process, env)."""
-    web = subprocess.Popen([sys.executable, "-I", os.path.join(TESTS, "mocks", "fake_web.py")], stdin=subprocess.PIPE,
-                           stdout=subprocess.PIPE, text=True, env=netguard.mock_env())
-    line = web.stdout.readline().split()
-    if line[:2] != ["WEB", "listening"]:
-        raise RuntimeError("the stand-in web did not start: %r" % line)
-    return web, {"ZB_EXP_WEB": "http://127.0.0.1:%s/default" % line[2]}
-
-
 def cards_shown(r):
     """The cards the run showed, in order, as the command line prints them ("[card] {...}")."""
     return [json.loads(l[len("[card] "):]) for l in r.out.splitlines() if l.startswith("[card] ")]
@@ -1233,8 +1223,7 @@ def weather(place):
 
 @scenario
 def result_cards():
-    web, env = stand_in_web()
-    try:
+    with stand_in_web() as env:
         n = "result cards"
         script = {"rules": [{"when": {"said": "lisbon", "results": 0}, "reply": calls(weather("Lisbon"))}],
                   "default": {"text": "Rain in Lisbon today, dry from Monday."}}
@@ -1264,9 +1253,6 @@ def result_cards():
               [c["title"].split(",")[0] for c in cards_shown(r)] == ["Porto"], r)
         r = run({"default": calls(weather("Lisbon"))}, ask="weather forever", env=env)
         check(n + ": none for a request that ran out of rounds (its answer asks again)", r.answer == SORRY and cards_shown(r) == [], r)
-    finally:
-        web.stdin.close()
-        web.wait(timeout=10)
 
 
 # ------------------------------------------------------------------ the service misbehaving
