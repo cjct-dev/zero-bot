@@ -216,7 +216,7 @@ Things in that loop that exist for a reason; do not remove them without re-runni
   still brings out of the new one: every message goes in through `Agent::keep`, which drops one of a
   conversation that has ended (each has a number, read as the turn starts, under the lock the clear
   takes), so a slow tool's result never lands at the head of the new conversation, where it would
-  answer no call and its text would be read as if never seen (ZB-127; `--new-at-tool` tests it).
+  answer no call and its text would be read as if never seen (ZB-127; `--at-tool` tests both).
 - **Typed or spoken** (ZB-091): a request's answer is spoken only when something in it was said
   aloud (and spoken replies are on); a typed one's is only shown. Its state says which, by whether
   it is heard (`Turn::heard`): `Speaking` (TAB stops it: `Agent::interrupt_speech`, and the
@@ -693,12 +693,13 @@ key, real audio), say so plainly rather than implying it was.
   may have happened: sent twice, a volume step is two steps. The loop does not make a failed call
   again unchanged until the user has spoken; ask "could this happen twice?" of anything that
   resends.
-- A cancel does not stop a tool that is running; it only says that what comes of it is not wanted.
-  A new conversation started during a slow search let the search's result open the new history (a
-  tool message answering no call), let a change or memory the page asked for through once the clear
-  had forgotten the page, and took what was typed meanwhile as steering for the cancelled request,
-  which never answered it (ZB-127, found by review). Ask of anything a worker hands over late which
-  request and conversation it still belongs to (`Agent::keep`, `consent::ask_first`).
+- A cancel stops a running tool only when the tool next looks at it (`ctx.cancel`: Process,
+  below); until then it can still finish, read a page or reach `consent::ask_first`, and what it
+  brings is not wanted. A new conversation started during a slow search let the search's result open
+  the new history (a tool message answering no call), could let a change or memory the page asked for
+  through once the clear had forgotten the page, and took what was typed meanwhile as steering for the
+  cancelled request, which never answered it (ZB-127, found by review). Ask of anything a worker hands
+  over late which request and conversation it still belongs to (`Agent::keep`, `consent::ask_first`).
 
 **Devices and protocols**
 - Tapo plugs lock out after rejected logins. The transport never retries a rejected login,

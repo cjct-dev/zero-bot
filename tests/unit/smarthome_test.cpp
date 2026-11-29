@@ -1307,6 +1307,16 @@ void test_confirmation() {
     consent::user_spoke("turn on the bed heater");
     r = run(on);
     CHECK_MSG(r == R"({"now":"on","target":"Bed heater"})", r);
+    // A search that had its answer as the conversation was cleared reports it after the clear: its text never reaches
+    // the new conversation (Agent::keep), and from the next request on nothing from outside is in view.
+    home::testing::reset_control();
+    consent::user_spoke("search the web for the film times");
+    consent::saw_untrusted_text();
+    consent::conversation_reset();
+    consent::saw_untrusted_text();
+    consent::user_spoke("turn on the kitchen light");
+    consent::context_kept(1);
+    CHECK(starts(run(light), "{"));
     // More than eight things at once, except all lights off.
     home::testing::reset_control();
     std::vector<json> lights;

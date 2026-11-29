@@ -27,8 +27,9 @@ refused keys, an outage page, an error inside the stream, an empty answer; think
 stamps and spelt-out dates; a byte-identical system prompt between calls; history trimming; the
 size of the first request (with a full memory too); smart-home questions and answers on a stand-in home; a memory saved, replaced
 or forgotten after a photo or a web page, which waits for the user's plain yes to a question that reads it back (and one with
-nothing from outside, which does not); a new conversation started while a slow tool runs (--new-at-tool: nothing of the
-old request in the new one, what was typed meanwhile answered on its own); a saved conversation
+nothing from outside, which does not); a new conversation started, or the request cancelled, while a slow tool runs
+(--at-tool: nothing of the old request in the new conversation, what was typed meanwhile answered on its own); a saved
+conversation
 ("/save", what SPACE twice does on the device; diagnostics, temporary); typed and spoken requests
 (--ask-wav, --steer-wav: a typed one is answered on the screen only, one with anything said aloud is
 spoken too, counted at the stand-in speech service, with a stand-in player that plays nothing; a spoken
@@ -40,7 +41,7 @@ kept in the conversation, never said over an open microphone or waited for, its 
 the first; JSON from the service nested deeper than 32 levels (an event, an error's body, a
 transcription, a tool call's arguments) not read; retired experiment variants.
 
-Not covered (no command-line hook): cancel by ESC (a new conversation's is), context notes from the timer's alarm, the hold music a tool
+Not covered (no command-line hook): cancel at other moments than a tool's (ESC), context notes from the timer's alarm, the hold music a tool
 starts takes for a spoken answer (dry run plays nothing and takes no hold), and the one the app itself
 takes as the microphone closes (the command line takes it in its place).
 """
@@ -165,7 +166,7 @@ def run(script, said=None, ask=None, fast=False, extra=(), env=None, home=None, 
     "heard"); `steer_wav`: the same recording is handed over as spoken steering during the first tool
     (--steer-wav). A line "/wav" in `said` is a request said aloud in the chat: the same recording. `records`: the
     scorer's records file (ZB_EVAL_RECORDS) is written and read; without it the run is read from what it printed
-    (--new-at-tool, whose request cut in two the records cannot hold)."""
+    (--at-tool's new conversation, whose request cut in two the records cannot hold)."""
     state = tempfile.mkdtemp(prefix="zb-loop-")
     model = None
     try:
@@ -1442,13 +1443,10 @@ def memory_after_search():
     check(n + ": it is saved once", kept == ["Wants to visit the Louvre on Sunday"], kept)
 
 
-@scenario
-def new_conversation_during_tool():
-    # DEL twice while a slow web search runs (--new-at-tool; the stand-in web's tavily_slow answers after 6.5 s), then a
-    # request typed while the search may still be running (ZB-127). Nothing of the old request reaches the new
-    # conversation: neither the search's result (a tool message answering no call, which a service refuses) nor its
-    # words. The typed request is not taken as steering for the cancelled one, which would never answer it: it is
-    # answered on its own, and the memory it asks for is saved at once (nothing from outside is in view).
+def during_slow_search(how):
+    """A request whose web search is slow (the stand-in web's tavily_slow answers after 6.5 s), and half a second
+    into it the user does `how` (--at-tool: "new" for DEL twice, "esc" for ESC) and then types a request for a
+    memory, while the search may still be running (ZB-127). Returns the run and the memories it left."""
     web = subprocess.Popen([sys.executable, "-I", os.path.join(TESTS, "mocks", "fake_web.py")], stdin=subprocess.PIPE,
                            stdout=subprocess.PIPE, text=True, env=netguard.mock_env())
     kept = []
@@ -1457,19 +1455,47 @@ def new_conversation_during_tool():
         script = {"rules": [{"when": {"said": "louvre", "last": "user"}, "reply": calls(("web_search", {"query": "louvre opening hours sunday"}))},
                             {"when": {"said": "tea", "last": "user"}, "reply": calls(("memory_save", {"text": "Likes tea", "say": "I'll remember that."}))}],
                   "default": {"text": "The Louvre opens at nine."}}
-        r = run(script, ask="when does the louvre open on sunday", extra=["--new-at-tool", "500:remember that i like tea"],
+        r = run(script, ask="when does the louvre open on sunday", extra=["--at-tool", "500:%s:remember that i like tea" % how],
                 settings={"search": [{"kind": "tavily", "key": "stand-in"}]}, env={"ZB_EXP_WEB": "http://127.0.0.1:%s/tavily_slow" % port},
                 records=False, inspect=lambda st: kept.extend(saved_memories(st)))
     finally:
         web.stdin.close()
         web.wait(timeout=10)
+    return r, kept
+
+
+@scenario
+def new_conversation_during_tool():
+    # DEL twice while the search runs. Nothing of the old request reaches the new conversation: neither the search's
+    # result (a tool message answering no call, which a service refuses) nor its words. The typed request is not taken
+    # as steering for the cancelled one, which would never answer it: it is answered on its own, and the memory it asks
+    # for is saved at once (nothing from outside is in view).
+    r, kept = during_slow_search("new")
     n = "a new conversation while a slow tool runs"
     check(n + ": it came while the search ran, which it cut short", "[new conversation +" in r.out and len(r.turns) == 2 and
           [x[:5] for x in r.turns[0]["results"]] == ["ERROR"], r)
     last = r.messages(len(r.requests)) if len(r.requests) == 2 else []
     check(n + ": the typed request is the next one sent, alone in its conversation", [m["role"] for m in last] == ["system", "user"] and
           text_of(last[-1]).endswith("] remember that i like tea"), r)
-    check(n + ": nothing of the old request is in it", last and "louvre" not in json.dumps(last).lower(), last)
+    check(n + ": nothing of the old request is in it", last and not any(w in json.dumps(last[1:]).lower() for w in ("louvre", "cancelled")),
+          last[1:])
+    check(n + ": it is not taken as steering, and gets its own answer", "[steer]" not in r.out and r.answer == "I'll remember that.", r)
+    check(n + ": the memory is saved at once", kept == ["Likes tea"], kept)
+
+
+@scenario
+def cancel_during_tool():
+    # ESC while the search runs. The conversation goes on: the cancelled request keeps its call and the search's
+    # result, so the history stays whole. What was typed meanwhile is a request of its own after it, not steering for
+    # the cancelled one: it is answered, and its memory saved at once.
+    r, kept = during_slow_search("esc")
+    n = "ESC while a slow tool runs"
+    check(n + ": it came while the search ran, which it cut short", "[cancelled +" in r.out and len(r.turns) == 2 and
+          [x[:5] for x in r.turns[0]["results"]] == ["ERROR"], r)
+    last = r.messages(len(r.requests)) if len(r.requests) == 2 else []
+    check(n + ": the next request sent holds the cancelled one whole, then the typed one",
+          [m["role"] for m in last] == ["system", "user", "assistant", "tool", "user"] and text_of(last[1]).endswith("] when does the louvre open on sunday")
+          and text_of(last[3]).startswith("ERROR") and text_of(last[-1]).endswith("] remember that i like tea"), last)
     check(n + ": it is not taken as steering, and gets its own answer", "[steer]" not in r.out and r.answer == "I'll remember that.", r)
     check(n + ": the memory is saved at once", kept == ["Likes tea"], kept)
 

@@ -395,6 +395,15 @@ void test_memory_yes(const std::string &tmp) {
     CHECK(memories() == std::vector<std::string>{"Vegetarian"});
     consent::user_spoke("forget that I'm vegetarian");
     CHECK(forget(1) == "deleted");
+    // A look or a search that had its answer as the conversation was cleared reports it after the clear: the loop
+    // drops its text (Agent::keep), and from the next request on (context_kept: its one message) nothing from outside
+    // is in view, so a memory is saved at once.
+    after_photo({});
+    consent::conversation_reset();
+    consent::saw_untrusted_text();
+    consent::user_spoke("remember that I like tea");
+    consent::context_kept(1);
+    CHECK(save({{"text", "Likes tea"}}) == "saved as memory 1");
     // A memory saved before hidden characters were taken out is the same memory (review, 5).
     fresh_memories({"Allergic\u200b to shellfish"});
     CHECK(save({{"text", "allergic to shellfish"}}) == "already saved as memory 1");
