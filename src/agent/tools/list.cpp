@@ -438,8 +438,8 @@ Tool make_list() {
             "on notes, read back with show when asked. Anything about the user that stays true is for memory_save; "
             "anything at a time is a reminder. Calling this is the only way a list is changed or read.",
             obj({{"action", E("What to do", {"add", "remove", "show", "clear"})},
-                 {"list", S("The list's name as the user said it ('shopping', 'to-do', 'notes', 'packing'); leave out when "
-                            "they named none")},
+                 {"list", S("The list's name as the user said it ('shopping', 'to-do', 'packing'; 'notes' for a note); leave "
+                            "out when they named none")},
                  {"items", A("For add and remove: one entry per item, e.g. [\"Milk\", \"Eggs\"]; a note is one entry")}},
                 {"action"}), t_list,
             takes_say("Only for add, remove and clear; omit for show.", say_confirms)};
