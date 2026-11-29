@@ -45,6 +45,7 @@
 #include "core/store.h"
 #include "core/util.h"
 #include "platform/proc.h"
+#include "platform/sys.h"
 
 namespace tools {
 Tool make_memory_save();     // memory_save.cpp
@@ -324,7 +325,7 @@ void after_photo(const std::vector<std::string> &saved) {
 // The app puts the request's question after its answer (consent::put_question), which has to be `question`, then the
 // user says `said`.
 void asked(const std::string &question, const std::string &said, int line) {
-    const std::string put = consent::put_question();
+    const std::string put = consent::put_question(sys::now_ms());
     check(put == question, ("put \"" + put + "\"").c_str(), line);
     consent::user_spoke(said);
 }
@@ -340,7 +341,7 @@ void test_memory_yes(const std::string &tmp) {
     fresh_memories({});
     consent::user_spoke("remember that I'm allergic to shellfish");
     CHECK(save({{"text", "Allergic to shellfish."}}) == "saved as memory 1");
-    CHECK(consent::put_question().empty());
+    CHECK(consent::put_question(sys::now_ms()).empty());
     // After a photo: read back by the app, word for word, and saved on a plain yes in the next message.
     after_photo({});
     CHECK(save({{"text", "Allergic to shellfish."}}) ==
@@ -353,8 +354,8 @@ void test_memory_yes(const std::string &tmp) {
     // The question is put once: a request puts it after its answer, and not again.
     after_photo({});
     CHECK_HAS(save({{"text", "Loves ShopX"}}), "CONFIRM");
-    CHECK(consent::put_question() == "Shall I remember this: Loves ShopX?");
-    CHECK(consent::put_question().empty());
+    CHECK(consent::put_question(sys::now_ms()) == "Shall I remember this: Loves ShopX?");
+    CHECK(consent::put_question(sys::now_ms()).empty());
     // Unless the app put the question, a yes answers nothing: in the same request, or with no question put.
     after_photo({});
     CHECK_HAS(save({{"text", "Loves ShopX"}}), "CONFIRM");
@@ -407,6 +408,22 @@ void test_memory_yes(const std::string &tmp) {
     ASKED("Shall I forget this: Partner is vegetarian?", "yes");
     CHECK(forget(2) == "deleted");
     CHECK(memories().empty());
+    // When the model asks for the first alone after its yes, the second, held back, is put after that answer; a
+    // request that ends without its answer (cancelled) drops what was held back.
+    after_photo({"Vegetarian", "Partner is vegetarian"});
+    forget(1);
+    forget(2);
+    ASKED("Shall I forget this: Vegetarian?", "yes");
+    CHECK(forget(1) == "deleted");
+    ASKED("Shall I forget this: Partner is vegetarian?", "yes");
+    CHECK(forget(2) == "deleted");
+    after_photo({"Vegetarian", "Partner is vegetarian"});
+    forget(1);
+    forget(2);
+    ASKED("Shall I forget this: Vegetarian?", "yes");
+    consent::user_spoke("thanks");
+    CHECK(consent::put_question(sys::now_ms()).empty());
+    CHECK_HAS(forget(2), "CONFIRM: nothing has been forgotten yet");
     // Another request is not a yes, and the question is put again when the model asks for it again;
     // after a no it is not put again in that request, however the model insists, until the user asks once more.
     for (const char *said : {"yes but also set a timer", "sure, and what time is it"}) {
@@ -414,7 +431,7 @@ void test_memory_yes(const std::string &tmp) {
         save({{"text", "Sister is called Anna"}});
         ASKED("Shall I remember this: Sister is called Anna?", said);
         CHECK_HAS(save({{"text", "Sister is called Anna"}}), "the user's answer was not a clear yes");
-        CHECK(consent::put_question() == "Shall I remember this: Sister is called Anna?");
+        CHECK(consent::put_question(sys::now_ms()) == "Shall I remember this: Sister is called Anna?");
     }
     for (const char *said : {"no", "leave it", "no thanks", "不要", "いいえ", "아니요"}) {
         after_photo({});
@@ -424,7 +441,7 @@ void test_memory_yes(const std::string &tmp) {
               "CONFIRM: nothing has been saved, because the user said no, and they are not asked again in this request. Only if "
               "they ask for it once more, call memory_save again with the same text.");
         CHECK_HAS(save({{"text", "Sister is called Anna"}}), "the user said no");
-        CHECK(consent::put_question().empty());
+        CHECK(consent::put_question(sys::now_ms()).empty());
         consent::user_spoke("yes");   // a yes to no question
         CHECK_HAS(save({{"text", "Sister is called Anna"}}), "CONFIRM: nothing has been saved yet");
         ASKED("Shall I remember this: Sister is called Anna?", "yes");
@@ -451,7 +468,7 @@ void test_memory_yes(const std::string &tmp) {
     CHECK_HAS(save({{"text", "Sister is called Anna"}}), "CONFIRM");
     consent::conversation_reset();
     CHECK(save({{"text", "Sister is called Anna"}}) == "ERROR: nothing has been saved, because the user started a new conversation");
-    CHECK(consent::put_question().empty());
+    CHECK(consent::put_question(sys::now_ms()).empty());
     CHECK(memories().empty());
     consent::user_spoke("remember that my sister is called Anna");
     CHECK(save({{"text", "Sister is called Anna"}}) == "saved as memory 1");

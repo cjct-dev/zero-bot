@@ -267,9 +267,10 @@ Things in that loop that exist for a reason; do not remove them without re-runni
   still waiting, after the model's reply (`finish_answer`; not again when the reply already holds it
   word for word), or, when every call of the round has its `say` or waits for a yes, with those
   confirmations and no second model call (`run_tools`). The CONFIRM tells the model the app asks, and
-  not to ask itself. One question at a time: a second change waiting in the same request is put only
-  once the model asks for it again after the first is answered, so one yes never approves what the
-  user did not hear asked. The loop reports every user message (`consent::user_spoke`). The same
+  not to ask itself. One question at a time, so one yes never approves what the user did not hear
+  asked: the others waiting in the same request are held back and put one by one, each after the next
+  request's answer (or afresh when the model asks for one again); a request that ends without its
+  answer (ESC, talked over) drops them. The loop reports every user message (`consent::user_spoke`). The same
   change (action, target and values) goes ahead only when the app put its question, the very next
   user message is a short, plain yes (every word an agreement, politeness or a word for the target,
   `Question::words`: "yes, the heater"; a new request, "leave it off please" or "yes, and..." is not;

@@ -27,6 +27,7 @@ struct Pending {
     unsigned long turn = 0;      // the user message during which it was asked for
     bool asked = false;          // the app put its question to the user after it (put_question)
     bool refused = false;        // the user said no to it during this user message: its question is not put again
+    bool held = false;           // held back behind the question its request put: put after the next request
 };
 
 std::mutex g_mtx;                // guards everything in this group
@@ -172,18 +173,27 @@ std::string ask_first(const Question &asked, unsigned long now_ms) {
     return confirm_text(q, answer);
 }
 
-std::string put_question() {
+std::string put_question(unsigned long now_ms) {
     std::lock_guard<std::mutex> lk(g_mtx);
-    Pending *next = nullptr;
+    std::vector<Pending *> waiting, held;   // this request's questions not yet put; those held back by the one before
     for (auto &open : g_pending)
         for (auto &p : open) {
-            if (p.turn != g_turn) continue;
-            if (p.asked) return "";   // this request has put its question: one at a time
-            if (!next && !p.refused) next = &p;
+            if (p.turn == g_turn && p.asked) return "";   // this request has put its question: one at a time
+            if (p.held) held.push_back(&p);
+            else if (p.turn == g_turn && !p.refused) waiting.push_back(&p);
         }
-    if (!next) return "";
-    next->asked = true;
-    return next->q.question;
+    waiting.insert(waiting.end(), held.begin(), held.end());
+    if (waiting.empty()) return "";
+    // The first is put now, and answered by the next message; the rest wait behind it for the request after that.
+    for (Pending *p : waiting) {
+        p->turn = g_turn;
+        p->held = true;
+    }
+    Pending &next = *waiting.front();
+    next.held = false;
+    next.asked = true;
+    next.at_ms = now_ms;
+    return next.q.question;
 }
 
 std::string outside_reason(const std::string &rule) {

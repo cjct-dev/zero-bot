@@ -39,11 +39,11 @@ struct Question {
 std::string ask_first(const Question &q, unsigned long now_ms);
 
 // The question the app puts after this request's answer, word for word, or "": one question at a time, so a
-// yes answers exactly the one the user heard. From this call on it counts as put: the caller shows it, and
-// speaks it when the answer is spoken. The first action of the request still waiting for a yes is asked, and
-// any other only when the model asks for it again, after that one is answered; none the user said no to in
-// this request.
-std::string put_question();
+// yes answers exactly the one the user heard, within three minutes of `now_ms`. From this call on it counts as
+// put: the caller shows it, and speaks it when the answer is spoken. The first action of the request still
+// waiting for a yes is asked; the others are held back and put one by one after the next requests' answers (or
+// asked afresh when the model asks for them again); none the user said no to in this request.
+std::string put_question(unsigned long now_ms);
 
 // Why an action needs a yes because text from outside is still in what the model sees, ending in `rule`
 // ("devices change only at the user's own word"); "" when no such text is in view.

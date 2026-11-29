@@ -18,6 +18,7 @@
 #include "core/result.h"
 #include "core/settings.h"
 #include "platform/audio.h"
+#include "platform/sys.h"
 
 namespace {
 constexpr int kMaxRounds = 8;            // model calls per request, including tool round-trips
@@ -790,7 +791,7 @@ Agent::Turn::Then Agent::Turn::run_tools(Round &r) {
 // a call of an earlier round of the request included), rather than another model call. A call that waits with no
 // question to put (the user said no to it) leaves the model to say what was left undone.
 Agent::Turn::Then Agent::Turn::answer_confirmed(const std::string &confirm, bool asks) {
-    const std::string question = consent::put_question();
+    const std::string question = consent::put_question(sys::now_ms());
     if (asks && question.empty()) return Then::Next;
     deliver(confirm.empty() || question.empty() ? confirm + question : confirm + " " + question);
     return next_request();
@@ -815,7 +816,8 @@ Agent::Turn::Then Agent::Turn::finish_answer(Round &r) {
     const std::string rest = r.chunker.flush();
     if (!util::trim(rest).empty()) to_speech(rest);
     std::string answer = r.res.content;
-    if (const std::string question = consent::put_question(); !question.empty() && answer.find(question) == std::string::npos) {
+    const std::string question = consent::put_question(sys::now_ms());
+    if (!question.empty() && answer.find(question) == std::string::npos) {
         const std::string added = util::trim(answer).empty() ? question : " " + question;
         if (!r.began && a_.ev_.answer_begin) a_.ev_.answer_begin();
         r.began = true;

@@ -277,7 +277,7 @@ void write_home(const std::vector<json> &devices, const json &secrets = json::ob
 std::string run(const json &args) { return home::tool_run(args, false); }
 
 // The question the app puts after the request's answer (consent::put_question), as the request loop does.
-std::string put_question() { return consent::put_question(); }
+std::string put_question() { return consent::put_question(g_clock); }
 
 // What the user typed on the setup page of a device, which showed the step the device's driver asks
 // for now.
@@ -1145,6 +1145,18 @@ void test_confirmation() {
     consent::user_spoke("yes");
     CHECK(starts(run(loud), "{"));
     CHECK(g_fake->applied() == 4);
+    // When the model asks for the first alone after its yes, the second, held back, is put after that answer.
+    home::testing::reset_control();
+    g_clock += 11000;
+    run(on);
+    run(loud);
+    CHECK(put_question() == "Shall I turn on Bed heater?");
+    consent::user_spoke("yes");
+    CHECK(starts(run(on), "{"));
+    CHECK(put_question() == "Shall I set Living room TV to volume 90?");
+    consent::user_spoke("yes");
+    CHECK(starts(run(loud), "{"));
+    CHECK(g_fake->applied() == 6);
     // Nor does it last: three minutes later it is asked again.
     home::testing::reset_control();
     g_clock += 11000;
@@ -1154,7 +1166,7 @@ void test_confirmation() {
     consent::user_spoke("yes");
     CHECK(has(run(on), "the user's answer was not a clear yes"));
     CHECK(put_question() == "Shall I turn on Bed heater?");
-    CHECK(g_fake->applied() == 4);
+    CHECK(g_fake->applied() == 6);
     // Switching off never needs a question.
     CHECK(starts(run({{"action", "off"}, {"target", "Bed heater"}}), "{"));
 
@@ -1181,8 +1193,8 @@ void test_confirmation() {
         CHECK_MSG(starts(r, "CONFIRM: nothing has been changed, because the user said no"), std::string(said) + " -> " + r);
         CHECK_MSG(put_question().empty(), said);
     }
-    CHECK(g_fake->applied() == 5);
-    size_t switched = 5;
+    CHECK(g_fake->applied() == 7);
+    size_t switched = 7;
     for (const char *said : {"yes", "Yes.", "yes please", "yeah, go ahead", "sure", "ok", "okay then", "please", "go for it",
                              "of course", "yes, turn it on", "yes, the bed heater", "yep do it", "sí, por favor", "oui",
                              "ja bitte", "that's fine", "that’s fine", "uh huh", "“yes”", "好的。", "是的", "可以", "はい、お願いします",

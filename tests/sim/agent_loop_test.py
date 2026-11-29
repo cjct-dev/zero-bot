@@ -1595,6 +1595,14 @@ def home_two_questions():
           and t[1]["results"][1].startswith("CONFIRM: nothing has been changed yet") and
           t[1]["answer"] == "The fan heater is on. Shall I turn on Towel rail?", t[1])
     check(n + ": its own yes switches the second", t[2]["results"][1] == '{"now":"on","target":"Towel rail"}', t[2])
+    # The model asks for the first alone after its yes: the second, held back, is put after that answer all the same.
+    script = {"rules": [{"when": {"said": "yes", "results": 0}, "reply": [calls(on), calls(rail)]},
+                        {"when": {"said": "towel rail"}, "reply": calls(on, rail)}]}
+    r = run(script, said=["turn on the fan heater and the towel rail", "yes", "yes"], home=HOME_TWO)
+    t = r.turns
+    check(n + ": held back, the second is asked after the first's answer", len(t) == 3 and
+          t[1]["results"] == ['{"now":"on","target":"Fan heater"}'] and t[1]["answer"] == "The fan heater is on. Shall I turn on Towel rail?" and
+          t[2]["results"] == ['{"now":"on","target":"Towel rail"}'] and t[2]["answer"] == "The towel rail is on.", r)
 
 
 @scenario
