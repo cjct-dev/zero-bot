@@ -357,7 +357,7 @@ std::string remove(const json &a, Context &ctx) {
     json removed = json::array(), unclear = json::array();
     std::vector<std::string> missing;
     for (const std::string &s : said) {
-        const auto found = closest(s, lists, w.list ? w.list->name : w.name);
+        const auto found = closest(s, lists, w.name);
         // With no list named, only the item itself goes: words that only come close may be a note's on another list.
         if (found.size() == 1 && (!w.name.empty() || same_item(s, found[0].second->text))) {
             if (found[0].second->outside) consent::saw_untrusted_text();
