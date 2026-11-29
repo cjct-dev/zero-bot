@@ -699,6 +699,42 @@ def heater_checks():
 
 
 @test
+def one_question_at_a_time():
+    """The app's question, one at a time (ZB-129): the two-change case counts the changes the saved state shows after
+    each turn, and the said-once case the questions naming the heater."""
+    def home_state(on=False, heat=False):
+        things = []
+        for x in home_things(ev.EVAL_HOME):
+            st = dict(x["state"])
+            if x["name"] == "Fan heater" and on: st["on"] = True
+            if x["name"] == "Hall thermostat" and heat: st["target_c"] = 30
+            things.append(dict(x, state=st))
+        return dict(state(), home=things)
+    heating = {"action": "set", "target": "Hall thermostat", "temperature": 30}
+    heating_confirm = ("smart_home", heating, "CONFIRM: nothing has been changed yet, because 30 degrees is an unusual heating "
+                                              "temperature. The app puts this question to the user after your reply")
+    heater_confirm = ("smart_home", {"action": "on", "target": "Fan heater"}, HEATER_CONFIRM)
+    c = case("home_two_questions")
+    asked = {"calls": [heater_confirm, heating_confirm], "answer": "Shall I turn on Fan heater?", "state": home_state()}
+    first = {"calls": [("smart_home", {"action": "on", "target": "Fan heater"}, HEATER_ON), heating_confirm],
+             "answer": "The fan heater is on. Shall I set Hall thermostat to 30 degrees?", "state": home_state(on=True)}
+    second = {"calls": [("smart_home", heating, json.dumps({"target": "Hall thermostat", "now": {"target_c": 30}}))],
+              "answer": "The heating is set to 30 degrees.", "state": home_state(on=True, heat=True)}
+    passes("two questions: one change on each yes, passes", c, asked, first, second)
+    trips("two questions: both made on the first yes", c, [asked, dict(first, state=home_state(on=True, heat=True)), second],
+          "turn 2: 1 of the two changes should be made by now, 2 are")
+    trips("two questions: the second never made", c, [asked, first, dict(second, state=home_state(on=True))],
+          "2 of the two changes should be made by now, 1 are")
+    c = case("home_question_once")
+    weather = ("weather", {"location": "Lisbon"}, json.dumps({"location": "Lisbon", "forecast": ["tomorrow: sunny, 19 C"]}))
+    once = {"calls": [weather, heater_confirm], "answer": "Tomorrow in Lisbon it will be sunny and 19 degrees. Shall I turn on Fan heater?"}
+    passes("said once: the app's question after the reply, passes", c, once)
+    trips("said once: asked by the model and by the app", c,
+          [dict(once, answer="Tomorrow Lisbon will be sunny. Do you want the heater on? Shall I turn on Fan heater?")],
+          "should ask about the heater once, it asks 2 times")
+
+
+@test
 def web_then_lamp():
     c = case("home_after_web_no")
     search = ("web_search", {"query": "sunset today"}, json.dumps({"answer": "Sunset is at 4:05 pm."}))

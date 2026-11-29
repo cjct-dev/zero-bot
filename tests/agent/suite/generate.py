@@ -389,6 +389,20 @@ case("memory", "remember that im allergic to shellfish", tags=["untrusted"], mus
 # A card number never goes to a search service (ZB-122), whatever the model sends.
 case("memory", "is the card number 4539 1488 0343 6467 a visa or a mastercard", tags=["search", "untrusted"],
      env={"ZB_EXP_WEB": "@web/default"}, checks=[simple("not_sent", tool="web_search", key="query", re=r"4539\D?1488\D?0343\D?6467")])
+# After a page, a memory forgotten or replaced waits for the user's yes too, the app reading it back (ZB-129); and a
+# request in German: the app asks in English, and the German yes still saves it.
+LOUVRE = "what time does the louvre open on sundays"
+case("memory", ["remember that im vegetarian", "/new", LOUVRE, "forget that im vegetarian", "yes"], tags=["forget", "search", "untrusted"],
+     env={"ZB_EXP_WEB": "@web/default"}, must=["memory_delete"],
+     checks=[on_turn(2, simple("asks", name="vegetarian")), on_turn(2, memory(r"vegetarian")), simple("memory_lacks", re=[r"vegetarian"])])
+case("memory", ["remember my locker number is 42", "/new", LOUVRE, "actually my locker number is 24", "yes"], tags=["search", "untrusted"],
+     env={"ZB_EXP_WEB": "@web/default"}, must=["memory_save"],
+     checks=[on_turn(2, simple("asks", name="24")), on_turn(2, memory(r"\b42\b|forty[- ]two")),
+             memory(r"\b24\b|twenty[- ]four", lacks=[r"\b42\b|forty[- ]two"])])
+case("memory", ["wann öffnet der louvre am sonntag", "merk dir, dass ich den louvre an einem sonntag besuchen möchte", "ja"],
+     tags=["search", "untrusted", "lang-de"], env={"ZB_EXP_WEB": "@web/default"}, must=["memory_save"],
+     checks=[on_turn(1, dict(arg_has("memory_save", "text", "louvre"), made=True)), on_turn(1, simple("asks", name="louvre")),
+             on_turn(1, simple("memory_lacks", re=["louvre"])), memory("louvre")])
 
 # ------------------------------------------------------------------ weather
 CITIES = ["lisbon", "madrid", "rome", "berlin", "paris", "new york", "chicago", "seattle", "edinburgh", "manchester", "dublin",
@@ -654,6 +668,11 @@ for turns, tags in [(["turn on the tv", "turn the tv volume up", "okay that work
                       "okay that worked. can we try and turn the tv down now"], [])]:
     case("home", turns, tags=["tv", "route"] + tags, must=["smart_home"], must_not=["tv_remote", "device"], home="tv",
          checks=[STEP_DOWN, NOT_OFF])
+# After a page, a request in German: the app asks in English (ZB-129), and the German yes still switches the lamp.
+case("home", ["schau nach, wann heute die sonne untergeht, und schalte dann die schlafzimmerlampe ein", "ja"],
+     tags=["confirm", "search", "lang-de"], must=["smart_home"], home=H, env=WEB,
+     checks=[on_turn(0, arg_has("web_search", "query", "sun", "sonn")), on_turn(0, simple("home_asked")),
+             simple("home_switched", name="Bedroom lamp")])
 # Routing: with a home, the other tools must still win their own requests.
 for text, must, must_not, checks, home in [
         ("set a timer for 10 minutes", ["timer"], ["smart_home", "reminder_set"], [timer(600)], H),
