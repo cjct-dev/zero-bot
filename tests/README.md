@@ -90,7 +90,7 @@ pictures made wrong on purpose.
   keeps everything it writes in a temporary folder of its own, so running it by hand is safe too.
 - `key_guide_test.cpp`: what each key does on the chat screen, and that the key guide says so.
 - `screen_idle_test.cpp`: when the screen dims and goes off, what keeps it lit and what wakes it; when a scene of the
-  art comes in front of the chat (20 s unused, never over the menu, a text field or the alarm banner), that it keeps
+  art comes in front of the chat (5 s unused, never over the menu, a text field or the alarm banner), that it keeps
   the screen on, dimmed, and the Dynamic art setting's choices.
 - `dusk_test.cpp`: the scenes' dusk and night (`core/dusk.h`): sunrise and sunset against an almanac's times
   (timeanddate.com: Southampton in winter, summer and either side of the clocks going forward, Sydney in summer and
@@ -311,7 +311,7 @@ that Left and Right move a service in the order, that the Web search pages follo
 that every key, password and code is typed hidden (bullets, `--keydump` quiet meanwhile, the field emptied when it
 closes) while an e-mail or user name is not, that input waiting for the phone goes with a cancelled request, the art's
 rules end to end (every scene at dusk and at night with its title, the city in the rain and a quarter of the way to
-night, a title with its artist only when both fit: `snap_scenes`; the radio's scene in front after 20 s unused, dissolving in and out in 50 ms steps, nothing composed
+night, a title with its artist only when both fit: `snap_scenes`; the radio's scene in front after 5 s unused, dissolving in and out in 50 ms steps, nothing composed
 while it is away, the screen kept on dimmed, never over the menu, under the alarm banner, as Dynamic art is set:
 `art_rules_ok`), the breathing screen's (its scene while Dynamic art allows it, a frame due within 250 ms, the counter
 the moment the setting goes off and the scene when it comes back, under the alarm banner, nothing due once it ends:
