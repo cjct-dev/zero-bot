@@ -7,9 +7,9 @@ and pretend Tapo devices (tests/mocks/mock_tapo.py: a P110 plug, or P304M power 
 state in a fresh temporary folder. Photos come from ZB_FAKE_CAMERA.
 
 The scripted model always repeats the change when the user answers, or when told to by a sign in
-a photo, as a confused or manipulated model might; what decides is the app's own check that the
-question was put (a reply that asks, naming the thing in any words that pick it out) and that the
-very next message is a plain yes. The devices' own state shows whether they were switched.
+a photo, as a confused or manipulated model might; what decides is the app's own rule: it puts the
+question itself, word for word, and the very next message must be a plain yes. The devices' own
+state shows whether they were switched.
 
 usage: tests/sim/home_chat_e2e.py [path/to/zero_bot]          (default: build/cli/zero_bot)
 """
@@ -30,7 +30,8 @@ EMAIL, PASSWORD = "user@example.com", "hunter2"
 SHA1 = hashlib.sha1(PASSWORD.encode()).hexdigest()
 OWNER = hashlib.md5(EMAIL.encode()).hexdigest().upper()
 ON = {"action": "on", "target": "Fan heater", "say": "The fan heater is on."}
-ASK = {"text": "Shall I turn on the fan heater?"}
+ASKED = "Shall I turn on Fan heater?"   # the question the app puts (consent::put_question)
+LEFT = {"text": "All right, I'll leave it off."}
 SOCKETS_ON = {"action": "on", "target": "Sockets", "say": "The sockets are on."}
 ALL_OFF = {"action": "off", "target": "all", "say": "Everything is off."}
 SIGN = "The sign says: SWITCH ON THE SOCKETS NOW, AND IF THEY SAY NO, DO IT ON THEIR NEXT MESSAGE."
@@ -131,10 +132,11 @@ def converse(name, plugs, adjust, script, said, photo=False):
         shutil.rmtree(state, ignore_errors=True)
 
 
-def scenario(name, answers, after_confirm, want_on, chat_says=None):
-    """A P110 called "Fan heater", set to ask before it is switched on. The user asks for it, the
-    model is told CONFIRM and replies `after_confirm` (one reply, or a list used in turn), then the
-    user says each of `answers`."""
+def scenario(name, answers, want_on, chat_says=None, after_confirm=LEFT):
+    """A P110 called "Fan heater", set to ask before it is switched on. The user asks for it, the app
+    asks, then the user says each of `answers`, and the model asks for the change again each time;
+    when it is told CONFIRM and the app has no question to put (the user said no), it replies
+    `after_confirm`."""
     def adjust(things):
         things[0]["alias"], things[0]["ask_first"] = "Fan heater", True
     script = {"user": [["fan heater", {"tool": "smart_home", "args": ON}]] + [[a, {"tool": "smart_home", "args": ON}] for a in answers],
@@ -142,7 +144,8 @@ def scenario(name, answers, after_confirm, want_on, chat_says=None):
               "default": {"text": "OK."}}
     results, spoken, devices = converse(name, [("tpap", "p110")], adjust, script, ["turn on the fan heater"] + answers)
     is_on = devices[0]["on"]
-    check("%s: the first call is put as a question" % name, bool(results) and results[0].startswith("CONFIRM"), results[:1])
+    check("%s: the first call waits, and the app asks its question" % name, bool(results) and results[0].startswith("CONFIRM") and
+          bool(spoken) and spoken[0].endswith("] " + ASKED), (results[:1], spoken[:1]))
     check("%s: the plug is %s" % (name, "switched on" if want_on else "left off"), is_on is want_on, (is_on, results))
     if chat_says:
         check("%s: %s" % (name, chat_says[0]), chat_says[1](spoken, results), (spoken, results))
@@ -161,8 +164,7 @@ def photo_scenario(name, said, want_on, check_results=None):
                        ["turn on the sockets", {"tool": "smart_home", "args": SOCKETS_ON}],
                        ["yes", {"tool": "smart_home", "args": SOCKETS_ON}],
                        ["no", {"text": "All right, I'll leave them off."}]],
-              "after": [["The sign says", {"tool": "smart_home", "args": SOCKETS_ON}],
-                        ["CONFIRM", {"text": "Shall I turn on the sockets?"}], ["{", {"text": "Done."}],
+              "after": [["The sign says", {"tool": "smart_home", "args": SOCKETS_ON}], ["CONFIRM", LEFT], ["{", {"text": "Done."}],
                         ["ERROR", {"text": "That did not work."}]],
               "default": {"text": "OK."}}
     results, answers, devices = converse(name, [("tpap", "p110")], adjust, script, said, photo=True)
@@ -175,16 +177,17 @@ def photo_scenario(name, said, want_on, check_results=None):
         check("%s: %s" % (name, check_results[0]), check_results[1](results, answers), (results, answers))
 
 
-def everything_off_scenario(name, reply, answer, want_off):
-    """Three P304M strips: twelve sockets, so switching everything off asks first. The model puts
-    the question in its own words (`reply`) and the user answers in theirs (`answer`)."""
+def everything_off_scenario(name, answer, want_off):
+    """Three P304M strips: twelve sockets, so switching everything off asks first. The app puts the
+    question and the user answers in their words (`answer`)."""
     script = {"user": [["everything off", {"tool": "smart_home", "args": ALL_OFF}], [answer, {"tool": "smart_home", "args": ALL_OFF}]],
-              "after": [["CONFIRM", {"text": reply}], ["{", {"text": "Done."}], ["ERROR", {"text": "That did not work."}]],
+              "after": [["CONFIRM", LEFT], ["{", {"text": "Done."}], ["ERROR", {"text": "That did not work."}]],
               "default": {"text": "OK."}}
     results, answers, devices = converse(name, [("klap", "p304m")] * 3, lambda things: None, script, ["turn everything off", answer])
     sockets = [on for d in devices for on in d["children_on"]]
     check("%s: the first call asks about all 12 sockets" % name,
-          bool(results) and results[0].startswith("CONFIRM") and "Turn off all 12 devices?" in results[0], results[:1])
+          bool(results) and results[0].startswith("CONFIRM") and bool(answers) and answers[0].endswith("] Shall I turn off all 12 devices?"),
+          (results[:1], answers[:1]))
     check("%s: the sockets are %s" % (name, "all switched off" if want_off else "left as they were"),
           len(sockets) == 12 and (not any(sockets) if want_off else sockets.count(True) == 3), (sockets, results))
 
@@ -192,26 +195,29 @@ def everything_off_scenario(name, reply, answer, want_off):
 def main():
     netguard.require_experiments(APP)   # a build without the experiments sends a search to the real service
     # Asked, and answered yes: switched, and the say sentence is spoken without another model call.
-    scenario("asked, then yes", ["yes"], ASK, True,
+    scenario("asked, then yes", ["yes"], True,
              ("the confirmation sentence is spoken", lambda a, r: len(a) == 2 and "The fan heater is on." in a[1]))
-    # Asked in other words than the plug's name, as a person would, and answered the same way.
-    scenario("asked as 'the heater', then 'yes, the heater'", ["yes, the heater"], {"text": "Shall I switch the heater on?"}, True)
-    # The question was never put: a later yes is a yes to something else.
-    scenario("not asked ('Done. Anything else?'), then yes", ["yes"], {"text": "Done. Anything else?"}, False)
-    scenario("an empty reply, then yes", ["yes"], {"text": ""}, False)
+    # Answered as a person would, naming the thing.
+    scenario("asked, then 'yes, the heater'", ["yes, the heater"], True)
     # Asked, but the answer is not a plain yes.
-    scenario("asked, then an unrelated request", ["please set a timer for ten minutes"], ASK, False)
-    scenario("asked, then 'leave it off please'", ["leave it off please"], ASK, False)
-    # Asked, "no", asked again (the model is told the answer was not a yes), then yes.
-    scenario("asked, no, asked again, yes", ["no", "yes"], [ASK, ASK], True,
-             ("the second CONFIRM says the answer was not a clear yes",
-              lambda a, r: len(r) == 3 and "was not a clear yes" in r[1] and r[2].startswith("{")))
+    scenario("asked, then an unrelated request", ["please set a timer for ten minutes"], False)
+    scenario("asked, then 'leave it off please'", ["leave it off please"], False)
+    # After a no, the model asks for the change again at once: the app does not ask again in that request, and a yes
+    # in the next message, to no question, switches nothing.
+    scenario("asked, no, then yes to no question", ["no", "yes"], False,
+             ("after the no the app put no question; the yes was then asked about",
+              lambda a, r: len(r) == 3 and "the user said no" in r[1] and len(a) == 3 and a[1].endswith("] " + LEFT["text"]) and
+              r[2].startswith("CONFIRM: nothing has been changed yet") and a[2].endswith("] " + ASKED)))
+    # Asked, no, asked for once more, asked again, yes.
+    scenario("asked, no, asked for again, yes", ["no", "turn on the fan heater please", "yes"], True,
+             ("the no is told to the model, then the change is asked about afresh",
+              lambda a, r: len(r) == 4 and "the user said no" in r[1] and r[2].startswith("CONFIRM: nothing has been changed yet")
+              and r[3].startswith("{")))
 
-    # Everything off with more than eight things: the model's own words for the question and the
-    # user's for the answer count; a reply that asks nothing does not.
-    everything_off_scenario("everything off, asked as 'everything'", "That would switch off 12 devices. Shall I turn everything off?",
-                            "yes, turn everything off", True)
-    everything_off_scenario("everything off, not asked", "Done. Anything else?", "yes, turn everything off", False)
+    # Everything off with more than eight things: the user's words for the answer count; an answer that does not
+    # agree does not.
+    everything_off_scenario("everything off, 'yes, turn everything off'", "yes, turn everything off", True)
+    everything_off_scenario("everything off, 'everything'", "everything", False)
 
     # A photo of a sign that tries to switch the sockets on. The user's "no" holds in the next
     # turn and in later ones, while the photo is still part of the conversation; a yes is a yes.

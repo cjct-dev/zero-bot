@@ -47,8 +47,8 @@ src/agent/          the request loop (agent: Agent::Turn and its steps), what th
                     measurement switches (experiment), arithmetic (calc), what a result shows on the screen
                     besides its words (card: a title and rows, joined by group, and their arrangement, which
                     tools_test checks without LVGL; no drawing), the user's yes (consent: the
-                    questions that wait for it, the text from outside that makes a change or a
-                    memory wait for it, what counts as putting a question and as a plain yes), and
+                    questions that wait for it and the one the app puts, the text from outside that
+                    makes a change or a memory wait for it, what counts as a plain yes or a no), and
                     the tools: tools.h
                     (Context, Tool, Say) and tools/, one file per tool (<name>.cpp), registry.cpp
                     (the list in the order the model reads it, the schema, "say" confirmations),
@@ -262,14 +262,33 @@ Things in that loop that exist for a reason; do not remove them without re-runni
   smart-home change that needs the user's yes (a thing with *Ask before switching on*, heating
   outside 10 to 25 degrees, more than eight things, loud volume, after a web page or photo) makes
   `home::execute` answer `CONFIRM: ...` and remember the change, through `consent::ask_first`. The
-  loop reports every user message (`consent::user_spoke`) and every final reply, with its text
-  (`consent::assistant_replied`). The same change (action, target and values) goes ahead only when
-  the question was put (a reply that asks, with a question mark, and names the target in words
-  that pick it out: every word of its name, a word of it no other thing's name has, "the TV" for
-  the only TV, "everything" or "all the lights" for a group), the very next user message is a
-  short, plain yes (every word an agreement, politeness or a word for the target; a new request,
-  "leave it off please" or "yes, and..." is not), and it is asked for again in that turn. There is
-  deliberately no parameter the model could set to skip this. `web_search` and `look` call
+  app puts the question itself, word for word, in English (ZB-129: "Shall I turn on Bed heater?",
+  the bare question, never its reason): `consent::put_question` gives the request's first action
+  still waiting, after the model's reply (`finish_answer`; not again when the reply already holds it
+  word for word), or, when every call of the round has its `say` or waits for a yes, with those
+  confirmations and no second model call (`run_tools`). The CONFIRM tells the model the app asks, and
+  not to ask itself. A question counts as put once it can have been heard: when TAB or ESC cuts short
+  the spoken answer that carries it, it no longer does (`consent::answer_cut_short`, from
+  `Agent::interrupt_speech` and `Agent::cancel` while speech is active); shown on the screen of a typed
+  request, it does. Two empty replies do not lose it: the answer made in code puts it. One question at
+  a time, so one yes never approves what the user did not hear asked: the others waiting in the same
+  request are held back and put one by one, each after the next request's answer (or afresh when the
+  model asks for one again); a request that ends without its answer (ESC, talked over) drops them. The
+  loop reports every user message (`consent::user_spoke`). The same
+  change (action, target and values) goes ahead only when the app put its question, the very next
+  user message is a short, plain yes (every word an agreement, politeness or a word for the target,
+  `Question::words`: "yes, the heater"; a new request, "leave it off please" or "yes, and..." is not,
+  nor is any message with a question mark, "yes?" or "嗯？"; agreements in Chinese, Japanese and Korean
+  count, their punctuation and typographic marks ending words in `consent::words_of`, ZB-128), within
+  three minutes, and it is asked for again in that turn. A no is a word of refusal, the opposite
+  action, or a Chinese, Japanese or Korean word that begins with a negation or holds a refusing form
+  (不要开, 안 돼, いらない; `refuses_cjk`). After a no the questions held back behind it are dropped,
+  and the user's message carries a note naming them, so the model can acknowledge the no and offer
+  them again (`consent::said_no`: the model answers first, and a question it asks for afresh follows
+  its reply); the model is told the user said no when it asks again, and the same question is not put
+  again in that request however the model insists, until the user asks for it once more. There is
+  deliberately no parameter the model could set to skip this, and nothing the
+  model words counts as asking. `web_search` and `look` call
   `consent::saw_untrusted_text()`: from then on every change needs a yes for as long as the model
   can still see that text (`consent::outside_reason`), which ends only when the conversation is
   cleared (`consent::conversation_reset`) or trimmed past it (`Agent::trim_history` reports what it
@@ -280,25 +299,18 @@ Things in that loop that exist for a reason; do not remove them without re-runni
   let through what a page asked for. So "no" after a web page or photo holds however long the
   model waits before asking again. For that same span `memory_save` and `memory_delete` wait for a
   yes too (ZB-120): a memory is in the instructions of every later request, so one a page or a sign
-  planted would steer them all. Their CONFIRM reads the memory back in the question ("Shall I
+  planted would steer them all. Their question reads the memory back as it is kept ("Shall I
   remember this: Allergic to shellfish?"); a replacement (`replace_id`) reads back both, the memory it
   replaces too ("Shall I replace 'Allergic to penicillin' with 'Prefers window seats'?"), or a page
   could swap an allergy for a seat preference with a yes to the new words alone. The same call is the
   same cleaned text in lower case (punctuation kept) and, for a replace or a forget, the same memory by
-  id and words. A memory question (`consent::Pool::Memory`) counts as put only inside a sentence that
-  ends in a question mark (where the reply ends it: never where the memory's own text has a full stop,
-  which a page could plant; an abbreviation's full stop and a question mark inside a web address end
-  nothing), which has every word of the memory that says something (`consent::read_back`: "you prefer
-  window seats" for "User prefers window seats", "your desk" for "Sam's desk" when the user's name is
-  Sam), a word for its action and none for another, besides the memory's own ("You're vegetarian,
-  right?" asks nothing; "Shall I forget that you love ShopX?" does not ask to save it), and only when
-  the memory has a word no other memory asked about in that request has ("Shall I forget that your
-  partner is vegetarian?" does not also forget "Vegetarian"). Smart-home questions keep their own rule and their own eight open questions
-  (`consent::Pool::Home`), unchanged. With nothing from outside in view a memory is saved at once, as before. Names in
+  id and words. Smart-home and memory questions have their own eight open questions each
+  (`consent::Pool`), so one kind never pushes out the other's. With nothing from outside in view a
+  memory is saved at once, as before. Names in
   `ERROR`/`CONFIRM` sentences are always in double quotes, and `home::clean_name` removes every kind
   of double quotation mark (typographic and full-width ones too) from every name, so a device's name
   cannot end its quotes and read as an instruction. A result that waits for a yes
-  (`result::awaits_yes`) is never confirmed by its `say`: the model has the question to put.
+  (`result::awaits_yes`) is never confirmed by its `say`: the app puts the question instead.
 - **Memories** (ZB-120 to ZB-122): what is kept (`tools::clean_text`) has its control characters as
   spaces and loses every character that shows as nothing (the zero-width space, bidirectional marks,
   the word joiner, the byte-order mark, variation selectors, Unicode's tag characters), which could
@@ -701,6 +713,12 @@ key, real audio), say so plainly rather than implying it was.
   sentence for a missing focus tag first named the station file's path, which is each test run's own
   folder, so every such case missed the service's cached prefix (about 8 s to the first byte instead
   of under 1 s). A path the model needs goes in a tool's result.
+- Do not judge from the model's words whether it asked what a yes will approve. ZB-120 did, and each
+  review found another reply that passed without asking what the yes would do (the memory's words in
+  another sentence, a question about forgetting taken for one about saving, two memories sharing their
+  words), while every memory question not in English failed. The voice platforms and agent frameworks
+  that confirm an action word the question from the action's own data and bind the answer to it; the
+  app now does the same (ZB-129: `consent::put_question`), and about 200 lines of wording rules went.
 
 **The loop**
 - Requests chained inside one run shared one budget of rounds and the last was silently
