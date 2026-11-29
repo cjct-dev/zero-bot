@@ -747,6 +747,13 @@ key, real audio), say so plainly rather than implying it was.
   words), while every memory question not in English failed. The voice platforms and agent frameworks
   that confirm an action word the question from the action's own data and bind the answer to it; the
   app now does the same (ZB-129: `consent::put_question`), and about 200 lines of wording rules went.
+- An example is read for what it looks like, not for the rule behind it. The list tool first offered "a note for
+  later ('note that I parked on level 3')": "remember my locker is forty-two" went on the notes list 4 runs in 8, and
+  "note that my car is a blue golf" 1 in 3; after a new conversation nothing read the note, so the locker was
+  forgotten. Saying the owner's rule itself, a short-lived note against a lasting fact "however it is said", in the
+  prompt and both tools' descriptions, made it 2 in 8 and 0 in 3 (ZB-124); a locker number stays the closest call.
+  One of those runs also took the old note off alone with say "Corrected, your locker is number 24.": a list's
+  remove now goes through `claims_new`, as a cancel does.
 
 **The loop**
 - Requests chained inside one run shared one budget of rounds and the last was silently
