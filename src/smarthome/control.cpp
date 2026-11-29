@@ -210,7 +210,9 @@ struct Step {
     std::string err;
 };
 
-std::string describe(const std::string &action, const std::string &label, const Change &c) {
+// A change as its question says it: what is done to `label` ("turn on Bed heater", "set Bedroom lamp to
+// blue"), with `colour` the colour's own name.
+std::string describe(const std::string &action, const std::string &label, const Change &c, const std::string &colour) {
     if (action == "on") return "turn on " + label;
     if (action == "off") return "turn off " + label;
     if (action == "scene") return "start the scene " + label;
@@ -219,7 +221,7 @@ std::string describe(const std::string &action, const std::string &label, const 
     if (action == "press" && c.key) return "press " + *c.key + " on " + label;
     std::vector<std::string> parts;
     if (c.brightness) parts.push_back("brightness " + std::to_string(*c.brightness) + "%");
-    if (c.kelvin || c.hs) parts.push_back("the colour asked for");
+    if (c.kelvin || c.hs) parts.push_back(colour);
     if (c.target_c) parts.push_back(number_text(*c.target_c) + " degrees");
     if (c.position) parts.push_back("position " + std::to_string(*c.position) + "%");
     if (c.volume) parts.push_back("volume " + std::to_string(*c.volume));
@@ -231,6 +233,12 @@ std::string describe(const std::string &action, const std::string &label, const 
     std::string what;
     for (const auto &p : parts) what += (what.empty() ? "" : ", ") + p;
     return "set " + label + " to " + what;
+}
+
+// The name of a colour the command asked for, as the colour list has it ("warm white").
+std::string colour_name(const std::string &said) {
+    color::Named named;
+    return color::lookup(said, named) ? named.name : "";
 }
 
 std::string capitalised(std::string s) {
@@ -964,7 +972,7 @@ std::string execute(const Command &cmd, bool dry_run) {
     std::vector<const Thing *> to_change;
     for (const auto &s : steps) to_change.push_back(&s.item->thing);
     const std::string confirm = consent::ask_first({signature(action, r.label, steps), needs_yes(r, base, steps),
-                                                    "Shall I " + describe(action, target_phrase(r, steps), base) + "?", action,
+                                                    "Shall I " + describe(action, target_phrase(r, steps), base, colour_name(cmd.color)) + "?", action,
                                                     answer_words(r, to_change), "changed",
                                                     "call smart_home again with the same request"},
                                                    now_ms());

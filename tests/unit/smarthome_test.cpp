@@ -1447,6 +1447,13 @@ void test_answer_words() {
         const std::string r = run(snug_on);
         CHECK_MSG(starts(r, goes ? "{" : "CONFIRM"), std::string(said) + " -> " + r);
     }
+    // A colour is named in the question as the colour list has it, so the user hears which.
+    write_home({device("fake:w", {thing("w", "Desk light", "light", home::kPower | home::kColorTemp, "Office")})});
+    home::testing::reset_control();
+    consent::user_spoke("look at this");
+    consent::saw_untrusted_text();
+    CHECK(starts(run({{"action", "set"}, {"target", "Desk light"}, {"color", "Warm"}}), "CONFIRM"));
+    CHECK_MSG(put_question() == "Shall I set Desk light to warm white?", "the colour's name");
 }
 
 // ---------------------------------------------------------------- rate limits
