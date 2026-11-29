@@ -16,9 +16,10 @@ public:
     void end_of_answer();        // nothing more is coming for now; let playback drain
     void stop();                 // silence immediately and drop anything queued
     bool active();               // synthesizing or audibly playing
-    // The voice is coming out of the speaker: from the first sound of an answer to its last, but
-    // not while its first sentence is still being synthesized (which can take as long as the
-    // service does).
+    // The voice's stream is open: from the first sound of an answer to its last, any silence between
+    // them included (a spoken search's holding sentence keeps it open through the search and the next
+    // model call, and an alarm gives way over that too, up to its limit), but not while its first
+    // sentence is still being synthesized (which can take as long as the service does).
     bool playing() const { return playing_; }
     // Called on the speech thread when an answer cannot be spoken (the speech service failed, or
     // the speaker could not be opened), at most once per answer, with the reason. The text stays

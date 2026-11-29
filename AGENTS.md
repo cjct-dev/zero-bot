@@ -235,6 +235,20 @@ Things in that loop that exist for a reason; do not remove them without re-runni
   quiet from a spoken question to the end of its answer when that is spoken. A typed request, and
   one said aloud with spoken replies off, holds nothing (`tools::Context::in_conversation` is false
   for it).
+- **Holding sentence** (ZB-125): a tool slow enough to leave a user who is not looking in silence
+  for seconds has fixed words, `Tool::holding` (web_search "Let me look that up.", look "Taking a
+  look."; every other tool none). `Agent::Turn::hold_the_line`, called in `run_tools` as a call
+  starts, only for one that is made (not one cancelled or refused as already failed), queues them
+  once in a request that is heard, and only while nothing of it has been said (`Request::said`,
+  which `to_speech` sets too: the model's own words before the call rule it out); not with the
+  microphone open, nor after a cancel. They go into the speech queue before the answer, which
+  follows on the same stream (no `end_of_answer` between: the answer never overlaps them and held
+  music stays held; the stream stays open through the tool, so `SpeechQueue::playing` does, and an
+  alarm gives way over that silence up to its limit). They are synthesised each time: first audio
+  about 0.44 s from this PC (408 to 591 ms, ZB-125's measurement); a clip kept in memory only if
+  the device proves slower. Like `say_failed`'s sentence they are the app's: never shown, kept in
+  the conversation, sent to the model or traced as the answer's first sentence. If their synthesis
+  fails, the queue's one note per answer is shown even when the answer is then heard.
 - **The user's yes** (`src/agent/consent.h`, one rule for every action that waits for it): a
   smart-home change that needs the user's yes (a thing with *Ask before switching on*, heating
   outside 10 to 25 degrees, more than eight things, loud volume, after a web page or photo) makes
@@ -1033,7 +1047,8 @@ back). If success is fully known from the arguments, give it `takes_say(note,
 when)`: the registry adds the "say" parameter, and `when` picks the calls whose say is spoken
 without the model reading the result. `offered` and `spec` are for a tool offered only sometimes
 (web search needs a service set up: `search::configured`) or whose schema is made from the user's data
-(smart_home, radio). Then one
+(smart_home, radio). A tool that takes seconds (a search, the camera) sets `holding`, the words said
+as it starts in a spoken request (section 4); a quick one leaves it empty. Then one
 line, `X(<name>)`, in `ZB_TOOLS` in `src/agent/tools/registry.cpp`, where the order is the order the
 model reads them in; nothing else changes (CMake builds every file in the folder). A tool that
 creates or moves records (as reminder_set, calendar_add and timer's start do) goes in `claims_new`'s

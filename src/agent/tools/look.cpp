@@ -36,12 +36,14 @@ std::string t_look(const json &a, Context &ctx) {
 }  // namespace
 
 Tool make_look() {
-    return {"look", "Looking",
-            "Take a photo with the device camera (on the back, pointing away from the user) and answer a question "
-            "about it. Use it whenever the user refers to something in front of them: 'what is this', 'read this', "
-            "'translate this sign or menu', 'how much is this'. Each call takes a new photo.",
-            obj({{"question", S("What to find out from the photo, with any detail the answer needs, e.g. \"Transcribe "
-                                "all text on the menu and translate it into English\"")}}, {"question"}), t_look};
+    Tool t{"look", "Looking",
+           "Take a photo with the device camera (on the back, pointing away from the user) and answer a question "
+           "about it. Use it whenever the user refers to something in front of them: 'what is this', 'read this', "
+           "'translate this sign or menu', 'how much is this'. Each call takes a new photo.",
+           obj({{"question", S("What to find out from the photo, with any detail the answer needs, e.g. \"Transcribe "
+                               "all text on the menu and translate it into English\"")}}, {"question"}), t_look};
+    t.holding = "Taking a look.";   // the camera starts and the picture is read: seconds, and the user keeps it pointed
+    return t;
 }
 
 }  // namespace tools

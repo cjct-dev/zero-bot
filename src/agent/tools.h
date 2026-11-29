@@ -49,6 +49,10 @@ struct Tool {
     // radio); such a schema brings its own "say", and the tool checks its own arguments.
     std::function<bool()> offered;
     std::function<json()> spec;
+    // Said while the tool runs, as it starts, when the request is heard and nothing of it has been said yet
+    // ("Let me look that up."): only a tool slow enough to leave a user who is not looking in silence for
+    // seconds. Empty for a quick tool.
+    std::string holding;
 };
 
 const std::vector<Tool> &all();

@@ -73,10 +73,10 @@ const Option kOptions[] = {
      [](Args &a, char **v, int &i, int) { a.steer = v[++i]; }},
     {"--steer-wav", "FILE.wav", 1, "the same, said aloud: the recording is handed over as speech",
      [](Args &a, char **v, int &i, int) { a.steer_wav = v[++i]; }},
-    {"--at-tool", "MS:new|esc[:text]", 1, "with --ask/--ask-wav/--chat: MS ms after the first tool starts (while it runs),\n"
-                                          "start a new conversation as DEL twice does (new) or cancel the request as\n"
-                                          "ESC does (esc), then type `text`; with new, run without ZB_EVAL_RECORDS (a\n"
-                                          "request cut in two cannot be recorded)",
+    {"--at-tool", "MS:new|esc[:text]", 1, "with --ask/--ask-wav/--chat: MS ms after the first tool starts (while it runs;\n"
+                                          "0: as it starts, before it runs), start a new conversation as DEL twice does\n"
+                                          "(new) or cancel the request as ESC does (esc), then type `text`; with new, run\n"
+                                          "without ZB_EVAL_RECORDS (a request cut in two cannot be recorded)",
      [](Args &a, char **v, int &i, int) { a.at_tool = v[++i]; }},
     {"--home-refresh", "", 0, "read names and states from the saved smart-home devices on this network\n"
                               "(ZB_TEST_NETWORK=1: a stand-in network where only 127.x devices are contacted)",
@@ -305,7 +305,10 @@ AgentEvents cli_events() {
             Agent::get().submit_audio(std::move(g_cli.steer_pcm));
             g_cli.steer_pcm.clear();
         }
-        if (g_cli.at_tool.ms >= 0) {
+        if (g_cli.at_tool.ms == 0) {   // at once, before the tool runs (its cancel check sees it)
+            act_at_tool(g_cli.at_tool);
+            g_cli.at_tool.ms = -1;
+        } else if (g_cli.at_tool.ms > 0) {
             std::thread(act_at_tool, g_cli.at_tool).detach();
             g_cli.at_tool.ms = -1;
         }

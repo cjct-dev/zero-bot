@@ -35,7 +35,10 @@ conversation
 spoken too, counted at the stand-in speech service, with a stand-in player that plays nothing; a spoken
 answer's end signalled at its own request's end, and timed from it, each of two said back to back
 included (those two end together, with the stream they share); music held with a spoken question until its answer has been heard, and not at all with spoken
-replies off); a spoken request that comes to
+replies off); a slow tool's holding sentence (web search, look: said once in a spoken request as the call
+starts, a slow search's included, before its answer and on its stream, never shown, kept or sent to the
+model; none for a typed request, a quick tool, after the model's own words, with the microphone open or
+after ESC as the tool starts, --at-tool 0:esc); a spoken request that comes to
 nothing (the chat call or the transcription failed, or no words were heard): one short sentence said, not
 kept in the conversation, never said over an open microphone or waited for, its own failure noted after
 the first; JSON from the service nested deeper than 32 levels (an event, an error's body, a
@@ -46,6 +49,7 @@ starts takes for a spoken answer (dry run plays nothing and takes no hold), and 
 takes as the microphone closes (the command line takes it in its place).
 """
 import argparse
+import contextlib
 import json
 import os
 import sys as _sys
@@ -261,6 +265,23 @@ def run(script, said=None, ask=None, fast=False, extra=(), env=None, home=None, 
 def calls(*specs):
     """A reply with tool calls: calls(("timer", {...}), ...)."""
     return {"calls": [{"name": n, "args": a} for n, a in specs]}
+
+
+SEARCH_SET_UP = {"search": [{"kind": "tavily", "key": "stand-in"}]}   # web search's settings, for the stand-in web
+
+
+@contextlib.contextmanager
+def stand_in_web(fixture="default"):
+    """The stand-in web (tests/mocks/fake_web.py) while the block runs: yields the env that sends the app's web reads,
+    its searches among them, to it, answering as `fixture` does."""
+    web = subprocess.Popen([sys.executable, "-I", os.path.join(TESTS, "mocks", "fake_web.py")], stdin=subprocess.PIPE,
+                           stdout=subprocess.PIPE, text=True, env=netguard.mock_env())
+    try:
+        port = web.stdout.readline().split()[2]
+        yield {"ZB_EXP_WEB": "http://127.0.0.1:%s/%s" % (port, fixture)}
+    finally:
+        web.stdin.close()
+        web.wait(timeout=10)
 
 
 TIMER_12 = ("timer", {"action": "start", "minutes": 12, "say": "Your timer is set for 12 minutes."})
@@ -541,18 +562,11 @@ def search_spent_mid_conversation():
     # Web search's allowance runs out in the middle of a conversation (the stand-in web's tavily_spent: the one service
     # set up refuses every search as spent). The model reads one ERROR sentence, and the system prompt and the tools
     # stay byte for byte the same in every request (web_search still offered: the service's cached prefix holds).
-    web = subprocess.Popen([sys.executable, "-I", os.path.join(TESTS, "mocks", "fake_web.py")], stdin=subprocess.PIPE,
-                           stdout=subprocess.PIPE, text=True, env=netguard.mock_env())
-    try:
-        port = web.stdout.readline().split()[2]
-        script = {"rules": [{"when": {"said": "louvre", "last": "user"}, "reply": calls(("web_search", {"query": "louvre opening hours on sunday"}))},
-                            {"when": {"last": "tool"}, "reply": {"text": "I could not look that up just now."}}],
-                  "default": {"text": "Hello."}}
-        r = run(script, said=["hello", "when does the louvre open on sunday", "thanks"], settings={"search": [{"kind": "tavily", "key": "stand-in"}]},
-                env={"ZB_EXP_WEB": "http://127.0.0.1:%s/tavily_spent" % port})
-    finally:
-        web.stdin.close()
-        web.wait(timeout=10)
+    script = {"rules": [{"when": {"said": "louvre", "last": "user"}, "reply": calls(("web_search", {"query": "louvre opening hours on sunday"}))},
+                        {"when": {"last": "tool"}, "reply": {"text": "I could not look that up just now."}}],
+              "default": {"text": "Hello."}}
+    with stand_in_web("tavily_spent") as web:
+        r = run(script, said=["hello", "when does the louvre open on sunday", "thanks"], settings=SEARCH_SET_UP, env=web)
     n = "web search's allowance spent mid-conversation"
     check(n + ": the model reads one ERROR sentence", any(str(x).startswith("ERROR: web search is not available right now") for x in r.results()),
           r.results())
@@ -1037,6 +1051,128 @@ def failure_and_the_microphone():
           errors_shown(r) == [NOT_CAUGHT] and spoken_lines(r) == [] and "SPEAKING WHILE THE MIC IS OPEN" not in r.out, (spoken_lines(r), r))
 
 
+# ------------------------------------------------------------------ a slow tool's holding sentence (ZB-125)
+LOOK_UP, TAKING_A_LOOK = "Let me look that up.", "Taking a look."
+LOUVRE = ("web_search", {"query": "louvre opening hours sunday"})
+TICKETS = ("web_search", {"query": "louvre ticket prices"})
+NINE = "It opens at nine on Sunday."
+
+
+def louvre(decide, *rules):
+    """"When does the louvre open on sunday", said aloud: `decide` answers it, `rules` come before the rest, and once a tool
+    has run the answer comes a second later, long after the holding sentence has been said; "thanks" is answered too."""
+    return {"heard": "when does the louvre open on sunday",
+            "rules": list(rules) + [{"when": {"said": "thanks", "last": "user"}, "reply": {"text": "You're welcome."}},
+                                    {"when": {"last": "tool"}, "reply": {"text": NINE, "delay_ms": 1000}},
+                                    {"when": {"said": "louvre", "last": "user"}, "reply": decide}]}
+
+
+def searching(script, **kw):
+    """A run of `script` with web search set up on the stand-in web and spoken replies on, the request said aloud unless
+    `ask` is given."""
+    with stand_in_web() as web:
+        return run(script, ask_wav="ask" not in kw, speech=True, env=web, settings=dict(SEARCH_SET_UP, **kw.pop("settings", {})), **kw)
+
+
+def never_to_the_model(r, sentence):
+    """Whether `sentence` stayed out of everything shown and sent to the chat service."""
+    return sentence not in r.out and all(sentence not in json.dumps(b) for b in chat_bodies(r))
+
+
+@scenario
+def holding_sentence_said():
+    # A spoken request that searches hears the holding sentence as the search starts, then the answer. Both are one answer
+    # to the speech queue, on one stream: the music held with the question comes back only once the answer has been heard.
+    r = searching(louvre(calls(LOUVRE)), said=["thanks"])
+    n = "a spoken request with a web search"
+    check(n + ": hears the holding sentence, then the answer", spoken_lines(r) == [LOOK_UP, NINE] and r.turns[0]["answer"] == NINE,
+          (spoken_lines(r), r))
+    check(n + ": the sentence is never shown, kept in the conversation or sent to the model (the next request's history)",
+          never_to_the_model(r, LOOK_UP) and len(chat_bodies(r)) == 3, r)
+    done = re.findall(r"\[speech done \+(\d+\.\d)s\]", r.out)
+    free = re.search(r"\[music free \+(\d+\.\d)s\]", r.out)
+    first = r.turns[0]["first"]
+    check(n + ": the held music comes back after the answer, not after the holding sentence", len(done) == 1 and free and first and
+          float(free.group(1)) >= first and "[music held" in r.out, (done, free and free.group(0), first, r))
+    r = searching(louvre(calls(LOUVRE)), fast=True)
+    check(n + ": the same in fast mode (the device's default)", spoken_lines(r) == [LOOK_UP, NINE], (spoken_lines(r), r))
+    script = {"heard": "what does this sign say",
+              "rules": [{"when": {"said": "what does the sign say"}, "reply": {"text": "The sign says: no parking."}},   # the vision call
+                        {"when": {"last": "tool"}, "reply": {"text": "It says no parking."}},
+                        {"when": {"said": "this sign"}, "reply": calls(("look", {"question": "What does the sign say?"}))}]}
+    r = run(script, ask_wav=True, speech=True, photo=True)
+    n = "a spoken request with a photo"
+    check(n + ": hears its holding sentence, then the answer", spoken_lines(r) == [TAKING_A_LOOK, "It says no parking."] and
+          never_to_the_model(r, TAKING_A_LOOK), (spoken_lines(r), r))
+
+
+@scenario
+def holding_sentence_as_the_call_starts():
+    # Said as the search starts, not once it is over: with a search that takes 6.5 s (the stand-in web's tavily_slow) and
+    # a speech service that takes 2 s a sentence, the sentence is asked for before the search's result is back, and has
+    # been made by the time the answer comes, whose speech is then over one synthesis after its first words, not two.
+    script = dict(louvre(calls(LOUVRE), {"when": {"last": "tool"}, "reply": {"text": NINE}}), speech_delay_ms=2000)
+    with stand_in_web("tavily_slow") as web:
+        r = run(script, ask_wav=True, speech=True, env=web, settings=SEARCH_SET_UP)
+    n = "a spoken request with a slow search"
+    asked = next((i for i, q in enumerate(r.requests) if q["rule"] == "speech" and q["body"].get("input") == LOOK_UP), None)
+    back = next((i for i, q in enumerate(r.requests) if q["rule"] not in ("speech", "transcription") and
+                 q["body"]["messages"][-1]["role"] == "tool"), None)   # the chat request the search's result went with
+    check(n + ": the sentence is asked for before the search's result is back", spoken_lines(r) == [LOOK_UP, NINE] and
+          asked is not None and back is not None and asked < back, (asked, back, r))
+    done = re.findall(r"\[speech done \+(\d+\.\d)s\]", r.out)
+    first = r.turns[0]["first"]
+    check(n + ": the answer's speech is over one synthesis after its first words", len(done) == 1 and first and first >= 6.5 and
+          float(done[0]) - first < 3.0, (done, first, r))
+
+
+@scenario
+def holding_sentence_not_said():
+    # Nothing holds the line for an answer that is not heard, for a quick tool, or once the model's own words have been said.
+    r = searching(louvre(calls(LOUVRE)), ask="when does the louvre open on sunday")
+    check("a typed request with a web search: nothing is said", spoken_lines(r) == [] and r.answer == NINE, (spoken_lines(r), r))
+    r = searching(louvre(calls(LOUVRE)), settings={"speak_replies": False})
+    check("a spoken request with spoken replies off: nothing is said", spoken_lines(r) == [] and r.answer == NINE, (spoken_lines(r), r))
+    r = run({"heard": "how long until christmas", "rules": [{"when": {"last": "tool"}, "reply": {"text": "37 days."}}],
+             "default": calls(XMAS)}, ask_wav=True, speech=True)
+    check("a spoken request with a quick tool: only the answer is said", spoken_lines(r) == ["37 days."], (spoken_lines(r), r))
+    words = "I will check the opening hours for you."
+    r = searching(louvre(dict(calls(LOUVRE), text=words)))
+    check("the model's own words before the search: said, and no holding sentence", spoken_lines(r) == [words, NINE], (spoken_lines(r), r))
+
+
+@scenario
+def holding_sentence_once():
+    # Said once in a request, however many slow calls it makes: two in one batch, two rounds, or a second search for what the
+    # user added aloud while the first ran (steering, not a new request).
+    r = searching(louvre(calls(LOUVRE, TICKETS)))
+    n = "two searches in one batch"
+    check(n + ": one holding sentence", spoken_lines(r) == [LOOK_UP, NINE] and [t for t, a in r.tools()] == ["web_search"] * 2,
+          (spoken_lines(r), r))
+    r = searching(louvre(calls(LOUVRE), {"when": {"results": 1}, "reply": calls(TICKETS)}))
+    n = "two searches in two rounds"
+    check(n + ": one holding sentence", spoken_lines(r) == [LOOK_UP, NINE] and [t for t, a in r.tools()] == ["web_search"] * 2,
+          (spoken_lines(r), r))
+    script = louvre(calls(LOUVRE), {"when": {"said": "and the tickets", "last": "user"}, "reply": calls(TICKETS)})
+    script["heard"] = ["when does the louvre open on sunday", "and the tickets"]
+    r = searching(script, steer_wav=True)
+    n = "a second search for words said while the first ran"
+    check(n + ": one holding sentence", "[steer] and the tickets" in r.out and spoken_lines(r) == [LOOK_UP, NINE] and
+          [t for t, a in r.tools()] == ["web_search"] * 2, (spoken_lines(r), r))
+
+
+@scenario
+def holding_sentence_cancel_and_microphone():
+    # Not after ESC, and not over the user: the talk key pressed as the search starts opens the microphone, and the answer
+    # alone is said once it has closed.
+    r = searching(louvre(calls(LOUVRE)), extra=["--at-tool", "0:esc"])
+    check("ESC as the search starts: nothing is said", "[cancelled" in r.out and spoken_lines(r) == [] and len(chat_bodies(r)) == 1,
+          (spoken_lines(r), r))
+    r = searching(louvre(calls(LOUVRE)), extra=["--talk-over", "500", "--talk-at", "tool"])
+    check("the microphone opened as the search starts: no holding sentence, the answer once it closes", "[mic closed" in r.out and
+          "SPEAKING WHILE THE MIC IS OPEN" not in r.out and spoken_lines(r) == [NINE], (spoken_lines(r), r))
+
+
 # ------------------------------------------------------------------ the round budget
 @scenario
 def round_budget_apology():
@@ -1412,24 +1548,17 @@ def memory_after_photo():
 @scenario
 def memory_after_search():
     # A web page read earlier in the conversation: "remember that ..." waits for the user's yes, which saves it.
-    web = subprocess.Popen([sys.executable, "-I", os.path.join(TESTS, "mocks", "fake_web.py")], stdin=subprocess.PIPE,
-                           stdout=subprocess.PIPE, text=True, env=netguard.mock_env())
     save = ("memory_save", {"text": "Wants to visit the Louvre on Sunday", "say": "I'll remember that."})
     kept = []
-    try:
-        port = web.stdout.readline().split()[2]
-        script = {"rules": [{"when": {"said": "louvre open", "last": "user"}, "reply": calls(("web_search", {"query": "louvre opening hours sunday"}))},
-                            {"when": {"result": "CONFIRM"}, "reply": {"text": "Shall I remember that you want to visit the Louvre on Sunday?"}},
-                            {"when": {"said": "louvre open", "last": "tool"}, "reply": {"text": "It opens at nine."}},
-                            {"when": {"said": "remember", "last": "user"}, "reply": calls(save)},
-                            {"when": {"said": "yes", "last": "user"}, "reply": calls(save)}],
-                  "default": {"text": "OK."}}
+    script = {"rules": [{"when": {"said": "louvre open", "last": "user"}, "reply": calls(("web_search", {"query": "louvre opening hours sunday"}))},
+                        {"when": {"result": "CONFIRM"}, "reply": {"text": "Shall I remember that you want to visit the Louvre on Sunday?"}},
+                        {"when": {"said": "louvre open", "last": "tool"}, "reply": {"text": "It opens at nine."}},
+                        {"when": {"said": "remember", "last": "user"}, "reply": calls(save)},
+                        {"when": {"said": "yes", "last": "user"}, "reply": calls(save)}],
+              "default": {"text": "OK."}}
+    with stand_in_web() as web:
         r = run(script, said=["when does the louvre open on sunday", "remember that i want to visit the louvre on sunday", "yes"],
-                settings={"search": [{"kind": "tavily", "key": "stand-in"}]}, env={"ZB_EXP_WEB": "http://127.0.0.1:%s/default" % port},
-                inspect=lambda st: kept.extend(saved_memories(st)))
-    finally:
-        web.stdin.close()
-        web.wait(timeout=10)
+                settings=SEARCH_SET_UP, env=web, inspect=lambda st: kept.extend(saved_memories(st)))
     n = "memory after a search"
     t = r.turns
     check(n + ": the search worked", len(t) == 3 and t[0]["results"] and not t[0]["results"][0].startswith("ERROR"), r)
@@ -1447,20 +1576,13 @@ def during_slow_search(how):
     """A request whose web search is slow (the stand-in web's tavily_slow answers after 6.5 s), and half a second
     into it the user does `how` (--at-tool: "new" for DEL twice, "esc" for ESC) and then types a request for a
     memory, while the search may still be running (ZB-127). Returns the run and the memories it left."""
-    web = subprocess.Popen([sys.executable, "-I", os.path.join(TESTS, "mocks", "fake_web.py")], stdin=subprocess.PIPE,
-                           stdout=subprocess.PIPE, text=True, env=netguard.mock_env())
     kept = []
-    try:
-        port = web.stdout.readline().split()[2]
-        script = {"rules": [{"when": {"said": "louvre", "last": "user"}, "reply": calls(("web_search", {"query": "louvre opening hours sunday"}))},
-                            {"when": {"said": "tea", "last": "user"}, "reply": calls(("memory_save", {"text": "Likes tea", "say": "I'll remember that."}))}],
-                  "default": {"text": "The Louvre opens at nine."}}
+    script = {"rules": [{"when": {"said": "louvre", "last": "user"}, "reply": calls(("web_search", {"query": "louvre opening hours sunday"}))},
+                        {"when": {"said": "tea", "last": "user"}, "reply": calls(("memory_save", {"text": "Likes tea", "say": "I'll remember that."}))}],
+              "default": {"text": "The Louvre opens at nine."}}
+    with stand_in_web("tavily_slow") as web_env:
         r = run(script, ask="when does the louvre open on sunday", extra=["--at-tool", "500:%s:remember that i like tea" % how],
-                settings={"search": [{"kind": "tavily", "key": "stand-in"}]}, env={"ZB_EXP_WEB": "http://127.0.0.1:%s/tavily_slow" % port},
-                records=False, inspect=lambda st: kept.extend(saved_memories(st)))
-    finally:
-        web.stdin.close()
-        web.wait(timeout=10)
+                settings=SEARCH_SET_UP, env=web_env, records=False, inspect=lambda st: kept.extend(saved_memories(st)))
     return r, kept
 
 
