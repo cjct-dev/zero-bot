@@ -114,7 +114,8 @@ struct Which {
 
 // One of the lists there are from the start, under any of its names ("groceries" is the shopping list); else the
 // user's own list of that name, or the only one whose name has every word said ("presents" is "Christmas presents");
-// else a new list, called what the user called it without "my", "list" and the like.
+// else a new list, called what the user called it without "list" and the "my" or "the" it begins with ("my list of
+// things to pack" is "Things to pack", "groceries for the party" keeps its words).
 Which which(const std::string &said, const std::vector<UserList> &lists) {
     Which out;
     const std::vector<std::string> w = words(said, true);
@@ -127,8 +128,11 @@ Which which(const std::string &said, const std::vector<UserList> &lists) {
         if (within(w, words(l.name, true), false)) out.could.push_back(l.name);
     if (out.could.size() == 1) return {out.could[0], true, {}};
     if (out.could.size() > 1) return out;
-    for (const std::string &part : util::split(clean_text(said), ' '))
-        if (!words(part, true).empty()) out.name += (out.name.empty() ? "" : " ") + part;
+    for (const std::string &part : util::split(clean_text(said), ' ')) {
+        const std::string p = util::plain(part);
+        if (p.empty() || p == "list" || p == "lists" || (out.name.empty() && words(part, true).empty())) continue;
+        out.name += (out.name.empty() ? "" : " ") + part;
+    }
     if (!out.name.empty() && out.name[0] >= 'a' && out.name[0] <= 'z') out.name[0] = static_cast<char>(out.name[0] - 'a' + 'A');
     return out;
 }

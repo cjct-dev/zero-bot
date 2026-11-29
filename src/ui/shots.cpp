@@ -1588,6 +1588,7 @@ void App::shots_settings(Shots &shots) {
     static const home::testing::NetworkSource slow{slow_route_data, slow_router_mac, slow_look_data};
     if (!opens_at_once(menu, slow, "Your data", [this] { return menu.value_of("Smart home") == "5 devices"; })) failed = true;
     shots_data(shots);
+    shots_lists(shots);
     shots_smart_home(shots);
     shots_radio(shots);
     menu.key(esc);                                 // the top page, still on "Your data"
@@ -1612,7 +1613,7 @@ void App::shots_settings(Shots &shots) {
     menu.close();
 }
 
-// Your data: calendar, reminders and timers, memory, lists. From the section's page, and back to it.
+// Your data: calendar, reminders and timers, memory. From the section's page, and back to it.
 void App::shots_data(Shots &shots) {
     auto snap = [&shots](const char *name) { shots.snap(name); };
     bool &failed = shots.failed;
@@ -1664,15 +1665,19 @@ void App::shots_data(Shots &shots) {
     menu.key(enter);
     snap("memory");
     menu.key(esc);
-    shots.menu_to("Lists");
-    menu.key(enter);
-    snap("lists");
+}
+
+// Your data > Lists: the lists, one of them, and a note longer than its row, whole. From the section's page, and back.
+void App::shots_lists(Shots &shots) {
+    KeyEvent esc; esc.key = Key::Esc; esc.state = 1;
+    shots.press("Lists");
+    shots.snap("lists");
     shots.press("Shopping");
-    snap("list");
+    shots.snap("list");
     menu.key(esc);
     shots.press("Notes");
     shots.press("Parked on level 3, row F, by the lifts nearest the cinema entrance");
-    snap("list-note");                             // a note longer than its row, whole
+    shots.snap("list-note");
     menu.key(esc); menu.key(esc); menu.key(esc);
 }
 

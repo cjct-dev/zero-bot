@@ -22,6 +22,23 @@ static bool read_clock(const std::string &text, util::LocalTime &t) {
     return sscanf(text.c_str(), "%d-%d-%d %d:%d", &t.year, &t.month, &t.day, &t.hour, &t.minute) == 5 && t.year > 0;
 }
 
+// The lists in their file. A list without a name, or an item without text (a file edited by hand), is left out.
+static std::vector<UserList> read_lists(const std::string &path) {
+    std::vector<UserList> out;
+    for (auto &j : util::load_json(path, json::array())) {
+        UserList l;
+        l.name = jget(j, "name", std::string());
+        for (auto &i : jget(j, "items", json::array())) {
+            ListItem item;
+            item.text = jget(i, "text", std::string());
+            item.outside = jget(i, "outside", false);
+            if (!item.text.empty()) l.items.push_back(item);
+        }
+        if (!l.name.empty() && !l.items.empty()) out.push_back(l);
+    }
+    return out;
+}
+
 void Store::load() {
     std::lock_guard<std::mutex> lk(mtx_);
     events_.clear(); reminders_.clear(); memories_.clear(); lists_.clear(); ended_.clear();
@@ -68,18 +85,7 @@ void Store::load() {
         m.created = jget<long long>(j, "created", 0);
         if (m.id > 0 && !m.text.empty()) { memories_.push_back(m); max_id = std::max(max_id, m.id); }
     }
-    // A list without a name, or an item without text (a file edited by hand), is left out.
-    for (auto &j : util::load_json(path_of("lists.json"), json::array())) {
-        UserList l;
-        l.name = jget(j, "name", std::string());
-        for (auto &i : jget(j, "items", json::array())) {
-            ListItem item;
-            item.text = jget(i, "text", std::string());
-            item.outside = jget(i, "outside", false);
-            if (!item.text.empty()) l.items.push_back(item);
-        }
-        if (!l.name.empty() && !l.items.empty()) lists_.push_back(l);
-    }
+    lists_ = read_lists(path_of("lists.json"));
     next_id_ = max_id + 1;
     timers_changed();
 }

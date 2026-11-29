@@ -569,8 +569,12 @@ void test_list_tool(const std::string &tmp) {
     CHECK(add("my christmas presents list", {"Scarf for Mum"})["list"] == "Christmas presents");
     CHECK(add("present", {"Book for Dad"})["list"] == "Christmas presents");
     CHECK(add("Christmas food", {"Turkey"})["list"] == "Christmas food");
+    CHECK(add("my list of things to pack", {"Socks"})["list"] == "Things to pack");
+    CHECK(add("the groceries for the party list", {"Crisps"})["list"] == "Groceries for the party");
     CHECK_HAS(list_text({{"action", "add"}, {"list", "christmas"}, {"items", json::array({"Crackers"})}}),
               "more than one list could be meant by 'christmas': 'Christmas presents' and 'Christmas food'");
+    Store::get().clear_list("Things to pack");
+    Store::get().clear_list("Groceries for the party");
 
     // show: one list, the lists there are from the start even when empty, or every list.
     CHECK(listing({{"action", "show"}, {"list", "shopping"}})["items"].size() == 5);

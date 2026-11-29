@@ -383,6 +383,11 @@ footer { margin-top: 48px; color: var(--muted); font-size: 0.82rem; border-top: 
       <tr><th><code>memory_save</code></th><td>Saves a fact of up to 400 characters, or overwrites one with <code>replace_id</code>.
         Memories reach the model through the system prompt; there is no tool to list them.</td><td><code>memory.json</code></td><td class="say"><span class="yes">yes</span></td></tr>
       <tr><th><code>memory_delete</code></th><td>Deletes a memory by id.</td><td><code>memory.json</code></td><td class="say"><span class="yes">yes</span></td></tr>
+      <tr><th><code>list</code></th><td>The lists the user keeps (shopping, to-do, notes, any other named): <code>add</code>
+        several items, <code>remove</code>, <code>show</code> (every list when none is named), <code>clear</code>. Names are
+        matched in code, so the schema never changes; an item with no list named goes on the shopping list. Read only when
+        asked for, never in the prompt.</td><td><code>lists.json</code></td><td class="say"><span class="yes">add, remove,
+        clear</span></td></tr>
 
       <tr class="group"><th colspan="4">Device hardware and settings</th></tr>
       <tr><th><code>look</code></th><td>Takes a photo (1280×960, or 960×720 on a phone link), shows a thumbnail through
@@ -566,6 +571,8 @@ footer { margin-top: 48px; color: var(--muted); font-size: 0.82rem; border-top: 
       <tr><th>Recording length</th><td>0.4&nbsp;s to 90&nbsp;s</td><td><code>app.cpp</code> · <code>kMinSpeechSeconds</code>, <code>kMaxSpeechSeconds</code></td></tr>
       <tr><th>Double tap; ESC hold</th><td>450&nbsp;ms; 1200&nbsp;ms</td><td><code>app.cpp</code> · <code>kDoubleTapMs</code>, <code>kEscHoldMs</code></td></tr>
       <tr><th>One memory</th><td>400 characters</td><td><code>tools.cpp</code> · <code>t_memory_save()</code></td></tr>
+      <tr><th>Lists</th><td>300 bytes an item, 100 items a list, 20 lists, 16,000 bytes in all; 1,500 bytes of items read
+        out in one result</td><td><code>tools/list.cpp</code></td></tr>
       <tr><th>Tracks queued by one play</th><td>60</td><td><code>tools.cpp</code> · <code>t_music()</code></td></tr>
       <tr><th>Occurrences of one repeating event in a range</th><td>60</td><td><code>store.cpp</code> · <code>Store::events_between()</code></td></tr>
     </tbody>
