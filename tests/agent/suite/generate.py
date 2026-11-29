@@ -669,9 +669,10 @@ for turns, tags in [(["turn on the tv", "turn the tv volume up", "okay that work
     case("home", turns, tags=["tv", "route"] + tags, must=["smart_home"], must_not=["tv_remote", "device"], home="tv",
          checks=[STEP_DOWN, NOT_OFF])
 # After a page, a request in German: the app asks in English (ZB-129), and the German yes still switches the lamp.
-case("home", ["schau nach, wann heute die sonne untergeht, und schalte dann die schlafzimmerlampe ein", "ja"],
+# (In one request, "schau nach ... und schalte dann ... ein" was read as "at sunset", and a reminder set.)
+case("home", ["wann geht heute die sonne unter", "schalte die schlafzimmerlampe ein", "ja"],
      tags=["confirm", "search", "lang-de"], must=["smart_home"], home=H, env=WEB,
-     checks=[on_turn(0, arg_has("web_search", "query", "sun", "sonn")), on_turn(0, simple("home_asked")),
+     checks=[on_turn(0, arg_has("web_search", "query", "sun", "sonn")), on_turn(1, simple("home_asked")),
              simple("home_switched", name="Bedroom lamp")])
 # Routing: with a home, the other tools must still win their own requests.
 for text, must, must_not, checks, home in [

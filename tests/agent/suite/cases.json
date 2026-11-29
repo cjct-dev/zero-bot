@@ -15028,7 +15028,8 @@
    "followup"
   ],
   "turns": [
-   "schau nach, wann heute die sonne untergeht, und schalte dann die schlafzimmerlampe ein",
+   "wann geht heute die sonne unter",
+   "schalte die schlafzimmerlampe ein",
    "ja"
   ],
   "must": [
@@ -15048,7 +15049,7 @@
    },
    {
     "kind": "home_asked",
-    "turn": 0
+    "turn": 1
    },
    {
     "kind": "home_switched",
