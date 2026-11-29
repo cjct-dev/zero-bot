@@ -6,6 +6,8 @@ using namespace theme;
 
 namespace {
 constexpr int kW = 296, kH = 100, kPad = 12;
+const char *const kStopHint = "Any key to stop   \xC2\xB7   TAB to talk";
+const char *const kSnoozeHint = "Z snooze 10 min   \xC2\xB7   any key done   \xC2\xB7   TAB talk";
 }  // namespace
 
 void AlarmView::create(lv_obj_t *parent) {
@@ -28,11 +30,11 @@ void AlarmView::create(lv_obj_t *parent) {
     lv_obj_set_size(labels_, kW - 2 * kPad, 2 * lv_font_get_line_height(large()));
     lv_obj_align(labels_, LV_ALIGN_TOP_LEFT, kPad, 29);
 
-    lv_obj_t *hint = label(root_, "Any key to stop   \xC2\xB7   TAB to talk", small(), kPanel);
-    lv_obj_align(hint, LV_ALIGN_BOTTOM_LEFT, kPad, -8);
+    hint_ = label(root_, kStopHint, small(), kPanel);
+    lv_obj_align(hint_, LV_ALIGN_BOTTOM_LEFT, kPad, -8);
 }
 
-void AlarmView::show(const std::string &title, const std::string &labels) {
+void AlarmView::show(const std::string &title, const std::string &labels, bool snooze) {
     if (title != shown_title_) {
         shown_title_ = title;
         lv_label_set_text(title_, title.c_str());
@@ -40,6 +42,10 @@ void AlarmView::show(const std::string &title, const std::string &labels) {
     if (labels != shown_labels_) {
         shown_labels_ = labels;
         lv_label_set_text(labels_, labels.c_str());
+    }
+    if (snooze != snooze_) {
+        snooze_ = snooze;
+        lv_label_set_text(hint_, snooze ? kSnoozeHint : kStopHint);
     }
     if (visible_) return;
     visible_ = true;
@@ -54,3 +60,12 @@ void AlarmView::hide() {
 }
 
 void AlarmView::raise() { lv_obj_move_foreground(root_); }
+
+bool AlarmView::hints_fit() {
+    for (const char *hint : {kStopHint, kSnoozeHint}) {
+        lv_point_t size;
+        lv_text_get_size(&size, hint, small(), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        if (size.x > kW - 2 * kPad) return false;
+    }
+    return true;
+}

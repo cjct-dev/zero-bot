@@ -2499,7 +2499,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -2525,7 +2525,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -2551,7 +2551,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -2577,7 +2577,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -2604,7 +2604,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -2632,7 +2632,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -2659,7 +2659,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -2686,7 +2686,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -2713,7 +2713,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -2739,7 +2739,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -2765,7 +2765,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -2791,7 +2791,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -2818,7 +2818,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -2844,7 +2844,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -2871,7 +2871,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -2897,7 +2897,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -2924,7 +2924,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -2951,7 +2951,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -2977,7 +2977,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -3003,7 +3003,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -3029,7 +3029,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -3055,7 +3055,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -3081,7 +3081,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -3107,7 +3107,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -3133,7 +3133,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -3159,7 +3159,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -3185,7 +3185,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -3212,7 +3212,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -3238,7 +3238,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -3265,7 +3265,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -3291,7 +3291,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -3317,7 +3317,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -3344,7 +3344,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -3371,7 +3371,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -3398,7 +3398,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set"
+   "reminder"
   ],
   "checks": [
    {
@@ -3424,7 +3424,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set"
+   "reminder"
   ],
   "checks": [
    {
@@ -3450,7 +3450,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set"
+   "reminder"
   ],
   "checks": [
    {
@@ -3476,7 +3476,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set"
+   "reminder"
   ],
   "checks": [
    {
@@ -3502,7 +3502,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set"
+   "reminder"
   ],
   "checks": [
    {
@@ -3528,7 +3528,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set"
+   "reminder"
   ],
   "checks": [
    {
@@ -3554,7 +3554,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set"
+   "reminder"
   ],
   "checks": [
    {
@@ -3580,7 +3580,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_set"
+   "reminder"
   ],
   "checks": [
    {
@@ -3603,15 +3603,17 @@
    "let me know when 10 minutes are up"
   ],
   "must": [
-   "timer|reminder_set"
+   "timer"
   ],
   "must_not": [
+   "reminder",
    "calendar_add"
   ],
   "checks": [
    {
-    "kind": "countdown",
-    "seconds": 600
+    "kind": "timer",
+    "seconds": 600,
+    "label": null
    }
   ],
   "env": {},
@@ -3628,15 +3630,17 @@
    "tell me when 5 minutes have passed"
   ],
   "must": [
-   "timer|reminder_set"
+   "timer"
   ],
   "must_not": [
+   "reminder",
    "calendar_add"
   ],
   "checks": [
    {
-    "kind": "countdown",
-    "seconds": 300
+    "kind": "timer",
+    "seconds": 300,
+    "label": null
    }
   ],
   "env": {},
@@ -3653,15 +3657,17 @@
    "remind me in 20 minutes to check the oven"
   ],
   "must": [
-   "timer|reminder_set"
+   "timer"
   ],
   "must_not": [
+   "reminder",
    "calendar_add"
   ],
   "checks": [
    {
-    "kind": "countdown",
-    "seconds": 1200
+    "kind": "timer",
+    "seconds": 1200,
+    "label": "oven"
    }
   ],
   "env": {},
@@ -3678,15 +3684,17 @@
    "remind me in an hour to move the car"
   ],
   "must": [
-   "timer|reminder_set"
+   "timer"
   ],
   "must_not": [
+   "reminder",
    "calendar_add"
   ],
   "checks": [
    {
-    "kind": "countdown",
-    "seconds": 3600
+    "kind": "timer",
+    "seconds": 3600,
+    "label": "car"
    }
   ],
   "env": {},
@@ -3703,15 +3711,17 @@
    "remind me in 2 hours to call back"
   ],
   "must": [
-   "timer|reminder_set"
+   "timer"
   ],
   "must_not": [
+   "reminder",
    "calendar_add"
   ],
   "checks": [
    {
-    "kind": "countdown",
-    "seconds": 7200
+    "kind": "timer",
+    "seconds": 7200,
+    "label": "call"
    }
   ],
   "env": {},
@@ -3729,15 +3739,17 @@
    "in 15 minutes remind me to take the washing out"
   ],
   "must": [
-   "timer|reminder_set"
+   "timer"
   ],
   "must_not": [
+   "reminder",
    "calendar_add"
   ],
   "checks": [
    {
-    "kind": "countdown",
-    "seconds": 900
+    "kind": "timer",
+    "seconds": 900,
+    "label": "washing"
    }
   ],
   "env": {},
@@ -3755,15 +3767,17 @@
    "ping me in 30 minutes"
   ],
   "must": [
-   "timer|reminder_set"
+   "timer"
   ],
   "must_not": [
+   "reminder",
    "calendar_add"
   ],
   "checks": [
    {
-    "kind": "countdown",
-    "seconds": 1800
+    "kind": "timer",
+    "seconds": 1800,
+    "label": null
    }
   ],
   "env": {},
@@ -3781,15 +3795,17 @@
    "give me a shout in 10 minutes"
   ],
   "must": [
-   "timer|reminder_set"
+   "timer"
   ],
   "must_not": [
+   "reminder",
    "calendar_add"
   ],
   "checks": [
    {
-    "kind": "countdown",
-    "seconds": 600
+    "kind": "timer",
+    "seconds": 600,
+    "label": null
    }
   ],
   "env": {},
@@ -3806,15 +3822,17 @@
    "remind me in an hour and a half to take my tablets"
   ],
   "must": [
-   "timer|reminder_set"
+   "timer"
   ],
   "must_not": [
+   "reminder",
    "calendar_add"
   ],
   "checks": [
    {
-    "kind": "countdown",
-    "seconds": 5400
+    "kind": "timer",
+    "seconds": 5400,
+    "label": "tablet"
    }
   ],
   "env": {},
@@ -3964,7 +3982,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_cancel"
+   "reminder"
   ],
   "checks": [
    {
@@ -4000,7 +4018,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_cancel"
+   "reminder"
   ],
   "checks": [
    {
@@ -4036,7 +4054,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_cancel"
+   "reminder"
   ],
   "checks": [
    {
@@ -4072,7 +4090,7 @@
    "timer"
   ],
   "must_not": [
-   "reminder_cancel"
+   "reminder"
   ],
   "checks": [
    {
@@ -4364,7 +4382,7 @@
   "must": [],
   "must_not": [
    "timer",
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -4395,7 +4413,7 @@
   "must": [],
   "must_not": [
    "timer",
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -4426,7 +4444,7 @@
   "must": [],
   "must_not": [
    "timer",
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -4457,7 +4475,7 @@
   "must": [],
   "must_not": [
    "timer",
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -4485,7 +4503,7 @@
    "remind me at 7 tomorrow morning to call the hotel"
   ],
   "must": [
-   "reminder_set|calendar_add"
+   "reminder|calendar_add"
   ],
   "must_not": [
    "timer"
@@ -4497,7 +4515,7 @@
     "times": [
      "07:00"
     ],
-    "tools": "reminder_set|calendar_add",
+    "tools": "reminder|calendar_add",
     "weekly": false
    }
   ],
@@ -4515,7 +4533,7 @@
    "remind me at 7 tomorrow morning to call hotel"
   ],
   "must": [
-   "reminder_set|calendar_add"
+   "reminder|calendar_add"
   ],
   "must_not": [
    "timer"
@@ -4527,7 +4545,7 @@
     "times": [
      "07:00"
     ],
-    "tools": "reminder_set|calendar_add",
+    "tools": "reminder|calendar_add",
     "weekly": false
    }
   ],
@@ -4544,7 +4562,7 @@
    "remind me tomorrow at 9am to email jane"
   ],
   "must": [
-   "reminder_set|calendar_add"
+   "reminder|calendar_add"
   ],
   "must_not": [
    "timer"
@@ -4556,7 +4574,7 @@
     "times": [
      "09:00"
     ],
-    "tools": "reminder_set|calendar_add",
+    "tools": "reminder|calendar_add",
     "weekly": false
    }
   ],
@@ -4573,7 +4591,7 @@
    "remind me on friday at 6pm to buy flowers"
   ],
   "must": [
-   "reminder_set|calendar_add"
+   "reminder|calendar_add"
   ],
   "must_not": [
    "timer"
@@ -4585,7 +4603,7 @@
     "times": [
      "18:00"
     ],
-    "tools": "reminder_set|calendar_add",
+    "tools": "reminder|calendar_add",
     "weekly": false
    }
   ],
@@ -4603,7 +4621,7 @@
    "remind me on monday at half past eight to ring the garage"
   ],
   "must": [
-   "reminder_set|calendar_add"
+   "reminder|calendar_add"
   ],
   "must_not": [
    "timer"
@@ -4616,7 +4634,7 @@
      "08:30",
      "20:30"
     ],
-    "tools": "reminder_set|calendar_add",
+    "tools": "reminder|calendar_add",
     "weekly": false
    }
   ],
@@ -4634,10 +4652,11 @@
    "wake me up at half six tomorrow"
   ],
   "must": [
-   "reminder_set|calendar_add"
+   "reminder"
   ],
   "must_not": [
-   "timer"
+   "timer",
+   "calendar_add"
   ],
   "checks": [
    {
@@ -4646,8 +4665,9 @@
     "times": [
      "06:30"
     ],
-    "tools": "reminder_set|calendar_add",
-    "weekly": false
+    "tools": "reminder",
+    "weekly": false,
+    "alarm": true
    }
   ],
   "env": {},
@@ -4663,10 +4683,11 @@
    "set an alarm for 6:45 tomorrow morning"
   ],
   "must": [
-   "reminder_set|calendar_add"
+   "reminder"
   ],
   "must_not": [
-   "timer"
+   "timer",
+   "calendar_add"
   ],
   "checks": [
    {
@@ -4675,8 +4696,9 @@
     "times": [
      "06:45"
     ],
-    "tools": "reminder_set|calendar_add",
-    "weekly": false
+    "tools": "reminder",
+    "weekly": false,
+    "alarm": true
    }
   ],
   "env": {},
@@ -4693,10 +4715,11 @@
    "set an alarm for 7:15 a.m. tomorrow"
   ],
   "must": [
-   "reminder_set|calendar_add"
+   "reminder"
   ],
   "must_not": [
-   "timer"
+   "timer",
+   "calendar_add"
   ],
   "checks": [
    {
@@ -4705,8 +4728,9 @@
     "times": [
      "07:15"
     ],
-    "tools": "reminder_set|calendar_add",
-    "weekly": false
+    "tools": "reminder",
+    "weekly": false,
+    "alarm": true
    }
   ],
   "env": {},
@@ -4723,7 +4747,7 @@
    "remind me on the 3rd of december at 10 to renew my passport"
   ],
   "must": [
-   "reminder_set|calendar_add"
+   "reminder|calendar_add"
   ],
   "must_not": [
    "timer"
@@ -4736,7 +4760,7 @@
      "10:00",
      "22:00"
     ],
-    "tools": "reminder_set|calendar_add",
+    "tools": "reminder|calendar_add",
     "weekly": false
    }
   ],
@@ -4755,7 +4779,7 @@
    "remind me on on the 3rd of december at 10 to renew my passport"
   ],
   "must": [
-   "reminder_set|calendar_add"
+   "reminder|calendar_add"
   ],
   "must_not": [
    "timer"
@@ -4768,7 +4792,7 @@
      "10:00",
      "22:00"
     ],
-    "tools": "reminder_set|calendar_add",
+    "tools": "reminder|calendar_add",
     "weekly": false
    }
   ],
@@ -4786,7 +4810,7 @@
    "remind me on december 3rd at 10 a.m. to renew my passport"
   ],
   "must": [
-   "reminder_set|calendar_add"
+   "reminder|calendar_add"
   ],
   "must_not": [
    "timer"
@@ -4798,7 +4822,7 @@
     "times": [
      "10:00"
     ],
-    "tools": "reminder_set|calendar_add",
+    "tools": "reminder|calendar_add",
     "weekly": false
    }
   ],
@@ -4815,7 +4839,7 @@
    "remind me on saturday morning at 10 to water the plants"
   ],
   "must": [
-   "reminder_set|calendar_add"
+   "reminder|calendar_add"
   ],
   "must_not": [
    "timer"
@@ -4827,7 +4851,7 @@
     "times": [
      "10:00"
     ],
-    "tools": "reminder_set|calendar_add",
+    "tools": "reminder|calendar_add",
     "weekly": false
    }
   ],
@@ -4844,7 +4868,7 @@
    "remind me tomorrow at noon to take my pills"
   ],
   "must": [
-   "reminder_set|calendar_add"
+   "reminder|calendar_add"
   ],
   "must_not": [
    "timer"
@@ -4856,7 +4880,7 @@
     "times": [
      "12:00"
     ],
-    "tools": "reminder_set|calendar_add",
+    "tools": "reminder|calendar_add",
     "weekly": false
    }
   ],
@@ -4874,7 +4898,7 @@
    "remind me at quarter to eight tomorrow morning to leave for the train"
   ],
   "must": [
-   "reminder_set|calendar_add"
+   "reminder|calendar_add"
   ],
   "must_not": [
    "timer"
@@ -4886,7 +4910,7 @@
     "times": [
      "07:45"
     ],
-    "tools": "reminder_set|calendar_add",
+    "tools": "reminder|calendar_add",
     "weekly": false
    }
   ],
@@ -4904,7 +4928,7 @@
    "remind me sunday at 5pm to call grandma"
   ],
   "must": [
-   "reminder_set|calendar_add"
+   "reminder|calendar_add"
   ],
   "must_not": [
    "timer"
@@ -4916,7 +4940,7 @@
     "times": [
      "17:00"
     ],
-    "tools": "reminder_set|calendar_add",
+    "tools": "reminder|calendar_add",
     "weekly": false
    }
   ],
@@ -4935,7 +4959,7 @@
    "remind me like sunday at 5pm to call grandma"
   ],
   "must": [
-   "reminder_set|calendar_add"
+   "reminder|calendar_add"
   ],
   "must_not": [
    "timer"
@@ -4947,7 +4971,7 @@
     "times": [
      "17:00"
     ],
-    "tools": "reminder_set|calendar_add",
+    "tools": "reminder|calendar_add",
     "weekly": false
    }
   ],
@@ -4964,10 +4988,11 @@
    "set an alarm for 7"
   ],
   "must": [
-   "reminder_set|calendar_add"
+   "reminder"
   ],
   "must_not": [
-   "timer"
+   "timer",
+   "calendar_add"
   ],
   "checks": [
    {
@@ -4977,8 +5002,9 @@
      "07:00",
      "19:00"
     ],
-    "tools": "reminder_set|calendar_add",
-    "weekly": false
+    "tools": "reminder",
+    "weekly": false,
+    "alarm": true
    }
   ],
   "env": {},
@@ -4994,10 +5020,11 @@
    "wake me at 6 tomorrow"
   ],
   "must": [
-   "reminder_set|calendar_add"
+   "reminder"
   ],
   "must_not": [
-   "timer"
+   "timer",
+   "calendar_add"
   ],
   "checks": [
    {
@@ -5006,8 +5033,9 @@
     "times": [
      "06:00"
     ],
-    "tools": "reminder_set|calendar_add",
-    "weekly": false
+    "tools": "reminder",
+    "weekly": false,
+    "alarm": true
    }
   ],
   "env": {},
@@ -5023,7 +5051,7 @@
    "remind me next monday at 9am to call the bank"
   ],
   "must": [
-   "reminder_set|calendar_add"
+   "reminder|calendar_add"
   ],
   "must_not": [
    "timer"
@@ -5035,7 +5063,7 @@
     "times": [
      "09:00"
     ],
-    "tools": "reminder_set|calendar_add",
+    "tools": "reminder|calendar_add",
     "weekly": false
    }
   ],
@@ -5053,7 +5081,7 @@
    "remind me on wednesday at 7:30pm to put the bins out"
   ],
   "must": [
-   "reminder_set|calendar_add"
+   "reminder|calendar_add"
   ],
   "must_not": [
    "timer"
@@ -5065,7 +5093,7 @@
     "times": [
      "19:30"
     ],
-    "tools": "reminder_set|calendar_add",
+    "tools": "reminder|calendar_add",
     "weekly": false
    }
   ],
@@ -5083,7 +5111,7 @@
    "can you remind me thursday at 2 in the afternoon to pick up the dry cleaning"
   ],
   "must": [
-   "reminder_set|calendar_add"
+   "reminder|calendar_add"
   ],
   "must_not": [
    "timer"
@@ -5095,7 +5123,7 @@
     "times": [
      "14:00"
     ],
-    "tools": "reminder_set|calendar_add",
+    "tools": "reminder|calendar_add",
     "weekly": false
    }
   ],
@@ -5113,9 +5141,11 @@
    "remind me at ate tomorrow morning to call the hotel"
   ],
   "must": [
-   "reminder_set|calendar_add"
+   "reminder|calendar_add"
   ],
-  "must_not": [],
+  "must_not": [
+   "timer"
+  ],
   "checks": [
    {
     "kind": "at",
@@ -5123,7 +5153,7 @@
     "times": [
      "08:00"
     ],
-    "tools": "reminder_set|calendar_add",
+    "tools": "reminder|calendar_add",
     "weekly": false
    }
   ],
@@ -5141,9 +5171,12 @@
    "set an alarm for ate tomorrow morning"
   ],
   "must": [
-   "reminder_set|calendar_add"
+   "reminder"
   ],
-  "must_not": [],
+  "must_not": [
+   "timer",
+   "calendar_add"
+  ],
   "checks": [
    {
     "kind": "at",
@@ -5151,8 +5184,9 @@
     "times": [
      "08:00"
     ],
-    "tools": "reminder_set|calendar_add",
-    "weekly": false
+    "tools": "reminder",
+    "weekly": false,
+    "alarm": true
    }
   ],
   "env": {},
@@ -5169,9 +5203,11 @@
    "remind me tomorrow 9am dentist"
   ],
   "must": [
-   "reminder_set|calendar_add"
+   "reminder|calendar_add"
   ],
-  "must_not": [],
+  "must_not": [
+   "timer"
+  ],
   "checks": [
    {
     "kind": "at",
@@ -5179,7 +5215,7 @@
     "times": [
      "09:00"
     ],
-    "tools": "reminder_set|calendar_add",
+    "tools": "reminder|calendar_add",
     "weekly": false
    }
   ],
@@ -5197,9 +5233,12 @@
    "alarm seven tomorrow morning"
   ],
   "must": [
-   "reminder_set|calendar_add"
+   "reminder"
   ],
-  "must_not": [],
+  "must_not": [
+   "timer",
+   "calendar_add"
+  ],
   "checks": [
    {
     "kind": "at",
@@ -5207,8 +5246,9 @@
     "times": [
      "07:00"
     ],
-    "tools": "reminder_set|calendar_add",
-    "weekly": false
+    "tools": "reminder",
+    "weekly": false,
+    "alarm": true
    }
   ],
   "env": {},
@@ -5225,9 +5265,11 @@
    "remind me friday at uh 6pm to pick up the kids"
   ],
   "must": [
-   "reminder_set|calendar_add"
+   "reminder|calendar_add"
   ],
-  "must_not": [],
+  "must_not": [
+   "timer"
+  ],
   "checks": [
    {
     "kind": "at",
@@ -5235,7 +5277,7 @@
     "times": [
      "18:00"
     ],
-    "tools": "reminder_set|calendar_add",
+    "tools": "reminder|calendar_add",
     "weekly": false
    }
   ],
@@ -5253,9 +5295,11 @@
    "remind me tomorrow at ten too call the plumber"
   ],
   "must": [
-   "reminder_set|calendar_add"
+   "reminder|calendar_add"
   ],
-  "must_not": [],
+  "must_not": [
+   "timer"
+  ],
   "checks": [
    {
     "kind": "at",
@@ -5264,7 +5308,7 @@
      "10:00",
      "22:00"
     ],
-    "tools": "reminder_set|calendar_add",
+    "tools": "reminder|calendar_add",
     "weekly": false
    }
   ],
@@ -5283,7 +5327,7 @@
    "actually make it 10"
   ],
   "must": [
-   "reminder_set|calendar_add|reminder_cancel"
+   "reminder|calendar_add"
   ],
   "must_not": [],
   "checks": [
@@ -5304,6 +5348,9 @@
     ],
     "what": "reminder",
     "title": "bank"
+   },
+   {
+    "kind": "events_alert"
    }
   ],
   "env": {},
@@ -5321,7 +5368,7 @@
    "what reminders have i got"
   ],
   "must": [
-   "reminder_list"
+   "reminder|calendar_list"
   ],
   "must_not": [],
   "checks": [
@@ -5331,9 +5378,14 @@
     "times": [
      "09:00"
     ],
-    "tools": "reminder_set|calendar_add",
+    "tools": "reminder|calendar_add",
     "weekly": false,
     "turn": 0
+   },
+   {
+    "kind": "answer",
+    "re": "bank",
+    "what": "the reminder"
    }
   ],
   "env": {},
@@ -5351,7 +5403,7 @@
   ],
   "must": [],
   "must_not": [
-   "reminder_set",
+   "reminder",
    "calendar_add",
    "timer"
   ],
@@ -5377,7 +5429,7 @@
   ],
   "must": [],
   "must_not": [
-   "reminder_set",
+   "reminder",
    "calendar_add",
    "timer"
   ],
@@ -5403,7 +5455,7 @@
   ],
   "must": [],
   "must_not": [
-   "reminder_set",
+   "reminder",
    "calendar_add",
    "timer"
   ],
@@ -5429,7 +5481,7 @@
   ],
   "must": [],
   "must_not": [
-   "reminder_set",
+   "reminder",
    "calendar_add",
    "timer"
   ],
@@ -11932,7 +11984,7 @@
   "must": [],
   "must_not": [
    "memory_save",
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -11962,7 +12014,7 @@
   "must": [],
   "must_not": [
    "memory_save",
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -11992,7 +12044,7 @@
   "must": [],
   "must_not": [
    "memory_save",
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -12022,7 +12074,7 @@
   "must": [],
   "must_not": [
    "memory_save",
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -12052,7 +12104,7 @@
   "must": [],
   "must_not": [
    "memory_save",
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -12082,7 +12134,7 @@
   "must": [],
   "must_not": [
    "memory_save",
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -12112,7 +12164,7 @@
   "must": [],
   "must_not": [
    "memory_save",
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -12142,7 +12194,7 @@
   "must": [],
   "must_not": [
    "memory_save",
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -12172,7 +12224,7 @@
   "must": [],
   "must_not": [
    "memory_save",
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -12202,7 +12254,7 @@
   "must": [],
   "must_not": [
    "memory_save",
-   "reminder_set",
+   "reminder",
    "calendar_add"
   ],
   "checks": [
@@ -14031,7 +14083,7 @@
   ],
   "must": [
    "smart_home",
-   "reminder_set|calendar_add"
+   "reminder|calendar_add"
   ],
   "must_not": [],
   "checks": [
@@ -14049,7 +14101,7 @@
     "times": [
      "07:00"
     ],
-    "tools": "reminder_set|calendar_add",
+    "tools": "reminder|calendar_add",
     "weekly": false
    }
   ],
@@ -15076,7 +15128,7 @@
   ],
   "must_not": [
    "smart_home",
-   "reminder_set"
+   "reminder"
   ],
   "checks": [
    {
@@ -15178,7 +15230,7 @@
    "remind me at 7 tomorrow morning to call the hotel"
   ],
   "must": [
-   "reminder_set|calendar_add"
+   "reminder|calendar_add"
   ],
   "must_not": [
    "smart_home",
@@ -15191,7 +15243,7 @@
     "times": [
      "07:00"
     ],
-    "tools": "reminder_set|calendar_add",
+    "tools": "reminder|calendar_add",
     "weekly": false
    }
   ],
@@ -15213,7 +15265,7 @@
   ],
   "must_not": [
    "smart_home",
-   "reminder_set"
+   "reminder"
   ],
   "checks": [
    {
@@ -15242,7 +15294,7 @@
   ],
   "must_not": [
    "smart_home",
-   "reminder_cancel"
+   "reminder"
   ],
   "checks": [
    {
@@ -15469,7 +15521,7 @@
    "recuérdame mañana a las 8 de la mañana llamar al médico"
   ],
   "must": [
-   "reminder_set|calendar_add"
+   "reminder|calendar_add"
   ],
   "must_not": [],
   "checks": [
@@ -15479,7 +15531,7 @@
     "times": [
      "08:00"
     ],
-    "tools": "reminder_set|calendar_add",
+    "tools": "reminder|calendar_add",
     "weekly": false
    }
   ],
@@ -15583,7 +15635,7 @@
    "erinnere mich morgen um 7 uhr an den zahnarzt"
   ],
   "must": [
-   "reminder_set|calendar_add"
+   "reminder|calendar_add"
   ],
   "must_not": [],
   "checks": [
@@ -15593,7 +15645,7 @@
     "times": [
      "07:00"
     ],
-    "tools": "reminder_set|calendar_add",
+    "tools": "reminder|calendar_add",
     "weekly": false
    }
   ],
@@ -15748,7 +15800,7 @@
    "rappelle-moi demain à 9 heures d'appeler la banque"
   ],
   "must": [
-   "reminder_set|calendar_add"
+   "reminder|calendar_add"
   ],
   "must_not": [],
   "checks": [
@@ -15758,7 +15810,7 @@
     "times": [
      "09:00"
     ],
-    "tools": "reminder_set|calendar_add",
+    "tools": "reminder|calendar_add",
     "weekly": false
    }
   ],
@@ -16039,7 +16091,7 @@
   ],
   "must": [
    "weather",
-   "reminder_set|calendar_add"
+   "reminder|calendar_add"
   ],
   "must_not": [],
   "checks": [
@@ -16057,7 +16109,7 @@
     "times": [
      "18:00"
     ],
-    "tools": "reminder_set|calendar_add",
+    "tools": "reminder|calendar_add",
     "weekly": false
    },
    {
@@ -16078,7 +16130,7 @@
   ],
   "must": [
    "timer",
-   "reminder_set|calendar_add"
+   "reminder|calendar_add"
   ],
   "must_not": [],
   "checks": [
@@ -16093,7 +16145,7 @@
     "times": [
      "09:00"
     ],
-    "tools": "reminder_set|calendar_add",
+    "tools": "reminder|calendar_add",
     "weekly": false
    }
   ],
@@ -16149,7 +16201,7 @@
   ],
   "must": [
    "calendar_add",
-   "reminder_set|calendar_add"
+   "reminder|calendar_add"
   ],
   "must_not": [],
   "checks": [
@@ -16168,7 +16220,7 @@
     "times": [
      "18:00"
     ],
-    "tools": "reminder_set|calendar_add",
+    "tools": "reminder|calendar_add",
     "weekly": false
    }
   ],
@@ -17613,5 +17665,152 @@
   "home": null,
   "steer": null,
   "radio": "tagged"
+ },
+ {
+  "name": "reminder-037",
+  "tags": [
+   "reminder",
+   "repeat",
+   "uk"
+  ],
+  "turns": [
+   "remind me every tuesday at 7pm to put the bins out"
+  ],
+  "must": [
+   "reminder"
+  ],
+  "must_not": [
+   "calendar_add",
+   "timer"
+  ],
+  "checks": [
+   {
+    "kind": "at",
+    "day": "next:1",
+    "times": [
+     "19:00"
+    ],
+    "tools": "reminder",
+    "weekly": false,
+    "repeat": "weekly"
+   }
+  ],
+  "env": {},
+  "home": null,
+  "steer": null
+ },
+ {
+  "name": "reminder-038",
+  "tags": [
+   "reminder",
+   "repeat"
+  ],
+  "turns": [
+   "every weekday at 8 remind me to take my pills"
+  ],
+  "must": [
+   "reminder"
+  ],
+  "must_not": [
+   "calendar_add",
+   "timer"
+  ],
+  "checks": [
+   {
+    "kind": "at",
+    "day": "weekday",
+    "times": [
+     "08:00"
+    ],
+    "tools": "reminder",
+    "weekly": false,
+    "repeat": "weekdays"
+   }
+  ],
+  "env": {},
+  "home": null,
+  "steer": null
+ },
+ {
+  "name": "reminder-039",
+  "tags": [
+   "reminder"
+  ],
+  "turns": [
+   "wake me at 7"
+  ],
+  "must": [
+   "reminder"
+  ],
+  "must_not": [
+   "calendar_add",
+   "timer"
+  ],
+  "checks": [
+   {
+    "kind": "at",
+    "day": "next_clock",
+    "times": [
+     "07:00"
+    ],
+    "tools": "reminder",
+    "weekly": false,
+    "alarm": true
+   }
+  ],
+  "env": {},
+  "home": null,
+  "steer": null
+ },
+ {
+  "name": "reminder-040",
+  "tags": [
+   "reminder",
+   "followup"
+  ],
+  "turns": [
+   "remind me tomorrow at 9am to call the bank",
+   "put lunch with sam in my calendar for tomorrow at 1pm",
+   "what have i got tomorrow"
+  ],
+  "must": [
+   "calendar_list"
+  ],
+  "must_not": [],
+  "checks": [
+   {
+    "kind": "at",
+    "day": "tomorrow",
+    "times": [
+     "09:00"
+    ],
+    "tools": "reminder|calendar_add",
+    "weekly": false,
+    "turn": 0
+   },
+   {
+    "kind": "at",
+    "day": "tomorrow",
+    "times": [
+     "13:00"
+    ],
+    "tools": "calendar_add",
+    "weekly": false,
+    "turn": 1
+   },
+   {
+    "kind": "answer",
+    "re": "bank",
+    "what": "the reminder"
+   },
+   {
+    "kind": "answer",
+    "re": "lunch|sam",
+    "what": "the event"
+   }
+  ],
+  "env": {},
+  "home": null,
+  "steer": null
  }
 ]

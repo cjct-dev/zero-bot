@@ -98,6 +98,13 @@ Reminder timer(int id, const std::string &label) {
     return r;
 }
 
+// The names on the alarm's banner, in the order they came.
+std::vector<std::string> labels(const Alarm &alarm) {
+    std::vector<std::string> out;
+    for (const timers::Fired &f : alarm.shown()) out.push_back(f.label);
+    return out;
+}
+
 // Stands in for the alarm's sound and counts what the alarm asks of it.
 struct FakeSound {
     int starts = 0, stops = 0;
@@ -442,7 +449,8 @@ void test_survives_restart() {
     const json file = util::load_json(util::data_dir() + "/reminders.json", json::array());
     CHECK_EQ(file.size(), 3);
     for (const json &rec : file) {
-        if (rec["text"] == "Call the hotel") CHECK(!rec.contains("kind") && !rec.contains("length"));
+        if (rec["text"] == "Call the hotel")
+            CHECK(!rec.contains("kind") && !rec.contains("length") && !rec.contains("repeat") && !rec.contains("alarm"));
         else CHECK(rec["kind"] == "timer" && rec.contains("started") && rec.contains("length"));
     }
     // New ids carry on from the stored ones.
@@ -451,7 +459,7 @@ void test_survives_restart() {
 
 void test_old_reminders_file() {
     reset_store();
-    // reminders.json as written before timers existed, with a "timer" set by reminder_set.
+    // reminders.json as written before timers existed, with a "timer" set by the reminder tool of then.
     util::write_file_atomic(util::data_dir() + "/reminders.json",
                             R"([{"id":3,"text":"Check the laundry","due":1800000600,"fired":false},)"
                             R"({"id":7,"text":"","due":1800000060,"fired":false}])");
@@ -462,10 +470,11 @@ void test_old_reminders_file() {
     CHECK_EQ(reminders.size(), 2);
     CHECK_EQ(reminders[0].id, 7);
     CHECK_EQ(reminders[1].text, "Check the laundry");
+    CHECK(reminders[1].repeat.empty() && !reminders[1].alarm);    // once, chimed
     // They fire as they always did.
-    const std::vector<std::string> alerts = Store::get().take_due_alerts(T0 + 61);
+    const std::vector<Due> alerts = Store::get().take_due_alerts(T0 + 61);
     CHECK_EQ(alerts.size(), 1);
-    CHECK_EQ(alerts.empty() ? "" : alerts[0], "Timer finished");
+    CHECK_EQ(alerts.empty() ? "" : alerts[0].text, "Timer finished");
     // Starting a timer keeps the old record, and takes a fresh id.
     tool(R"({"action":"start","minutes":5,"label":"Tea"})", T0 + 61);
     Store::get().load();
@@ -481,12 +490,12 @@ void test_reminders_unchanged() {
     Store::get().add_reminder("Call the hotel", T0 + 60);
     tool(R"({"action":"start","minutes":1,"label":"Tea"})", T0);
     const int tea = timer_id("Tea");
-    CHECK(!Store::get().delete_reminder(tea));                    // reminder_cancel cannot cancel a timer
+    CHECK(!Store::get().delete_reminder(tea));                    // the reminder's cancel cannot cancel a timer
     CHECK(timer_id("Tea") == tea);
-    CHECK_EQ(Store::get().reminders().size(), 1);                  // reminder_list does not list timers
-    const std::vector<std::string> alerts = Store::get().take_due_alerts(T0 + 61);
+    CHECK_EQ(Store::get().reminders().size(), 1);                  // the reminder's list does not list timers
+    const std::vector<Due> alerts = Store::get().take_due_alerts(T0 + 61);
     CHECK_EQ(alerts.size(), 1);                                    // an ended timer is not a reminder alert
-    CHECK_EQ(alerts.empty() ? "" : alerts[0], "Call the hotel");
+    CHECK_EQ(alerts.empty() ? "" : alerts[0].text, "Call the hotel");
     CHECK(timer_id("Tea") == tea);                                 // it waits for the alarm instead
     Store::get().add_reminder("Later", T0 + 999);
     Store::get().clear_reminders();                                // "Cancel all" reminders
@@ -518,17 +527,17 @@ void test_missed_on_restart() {
     Store::get().load();                                           // and now it opens again
     FakeSound fs;
     Alarm alarm(fs.sound());
-    const std::vector<timers::Ended> ended = alarm.poll(T0, 1000, false, false);
+    const std::vector<timers::Fired> ended = alarm.poll(T0, 1000, false, false);
     CHECK_EQ(ended.size(), 2);
     if (ended.size() == 2) {
         CHECK_EQ(ended[0].label, "Long gone");
         CHECK(ended[0].missed);                                    // shown as missed, not rung
-        CHECK_EQ(ended[0].end, T0 - 600);
+        CHECK_EQ(ended[0].at, T0 - 600);
         CHECK_EQ(ended[1].label, "Just now");
         CHECK(!ended[1].missed);                                   // under two minutes: it rings
     }
-    CHECK(alarm.ringing());
-    CHECK(alarm.labels() == std::vector<std::string>{"Just now"});
+    CHECK(alarm.showing());
+    CHECK(labels(alarm) == std::vector<std::string>{"Just now"});
     CHECK_EQ(fs.starts, 1);
     CHECK(alarm.poll(T0 + 1, 2000, false, false).empty());         // each end is reported once
     CHECK(timer_id("Still going") != 0);
@@ -538,15 +547,15 @@ void test_missed_on_restart() {
     reset_store();
     Store::get().add_timer("Edge", 60, T0 - 180);
     Store::get().load();
-    std::vector<timers::Ended> e = alarm.poll(T0, 3000, false, false);
+    std::vector<timers::Fired> e = alarm.poll(T0, 3000, false, false);
     CHECK(e.size() == 1 && e[0].missed);
-    CHECK(!alarm.ringing());
+    CHECK(!alarm.showing());
     reset_store();
     Store::get().add_timer("Edge 2", 60, T0 - 179);
     Store::get().load();
     e = alarm.poll(T0, 3000, false, false);
     CHECK(e.size() == 1 && !e[0].missed);
-    CHECK(alarm.ringing());
+    CHECK(alarm.showing());
     alarm.stop();
 }
 
@@ -560,9 +569,9 @@ void test_late_in_this_run() {
     // The microphone is open from just before the end until well over two minutes after it.
     CHECK(alarm.poll(T0 + 60, 61000, true, false).empty());
     CHECK(alarm.poll(T0 + 190, 191000, true, false).empty());
-    const std::vector<timers::Ended> ended = alarm.poll(T0 + 200, 201000, false, false);
+    const std::vector<timers::Fired> ended = alarm.poll(T0 + 200, 201000, false, false);
     CHECK(ended.size() == 1 && !ended[0].missed);
-    CHECK(alarm.ringing());
+    CHECK(alarm.showing());
     CHECK_EQ(fs.starts, 1);
     alarm.stop();
 }
@@ -588,9 +597,9 @@ void test_clock_set_while_running() {
     CHECK_EQ(timers::badge({timer_end("Food out of the oven")}, T0 + 3630), "4:30");
     const json file = util::load_json(util::data_dir() + "/reminders.json", json::array());   // the move is kept
     CHECK(file.size() == 1 && file[0].value("text", "") == "Food out of the oven" && file[0].value("due", 0LL) == T0 + 3900);
-    std::vector<timers::Ended> ended = alarm.poll(T0 + 3900, 301000, false, false);
+    std::vector<timers::Fired> ended = alarm.poll(T0 + 3900, 301000, false, false);
     CHECK(ended.size() == 1 && !ended[0].missed);                  // and it rings, on time
-    CHECK(alarm.ringing());
+    CHECK(alarm.showing());
     alarm.stop();
 
     // An hour back: it does not ring an hour late.
@@ -620,7 +629,7 @@ void test_clock_set_while_running() {
     CHECK_EQ(timer_end("Bread"), T0 + 600);
     ended = alarm.poll(T0 + 3610, 11000, false, false);
     CHECK(ended.size() == 1 && ended[0].missed);                   // it ended long ago, while the app was closed
-    CHECK(!alarm.ringing());
+    CHECK(!alarm.showing());
 }
 
 // The assistant starts a timer just as the wall clock is set. The main loop sees a step on its next
@@ -747,23 +756,23 @@ void test_alarm_rings_and_any_key_silences() {
     Alarm alarm(fs.sound());
     tool(R"({"action":"start","minutes":5,"label":"Food out of the oven"})", T0);
     CHECK(alarm.poll(T0 + 299, 9000, false, false).empty());       // not yet
-    CHECK(!alarm.ringing());
+    CHECK(!alarm.showing());
     CHECK(!music.holding(audio::Music::kAlarm));
-    const std::vector<timers::Ended> ended = alarm.poll(T0 + 300, 10000, false, false);
+    const std::vector<timers::Fired> ended = alarm.poll(T0 + 300, 10000, false, false);
     CHECK(ended.size() == 1 && ended[0].label == "Food out of the oven" && !ended[0].missed);
-    CHECK(alarm.ringing() && alarm.sounding());
-    CHECK(alarm.labels() == std::vector<std::string>{"Food out of the oven"});
+    CHECK(alarm.showing() && alarm.sounding());
+    CHECK(labels(alarm) == std::vector<std::string>{"Food out of the oven"});
     CHECK_EQ(fs.starts, 1);
     CHECK(music.holding(audio::Music::kAlarm));                    // the music waits while it rings
     CHECK(Store::get().timers().empty());
 
-    CHECK(alarm.key(false) == Alarm::Key::Silence);                // any key: silenced, and used up
-    CHECK(!alarm.ringing() && !alarm.sounding());
+    CHECK(alarm.key(false, false, T0) == Alarm::Key::Done);                // any key: silenced, and used up
+    CHECK(!alarm.showing() && !alarm.sounding());
     CHECK_EQ(fs.stops, 1);
     CHECK(!music.holding(audio::Music::kAlarm));
-    CHECK(alarm.labels().empty());
-    CHECK(alarm.key(false) == Alarm::Key::None);                   // nothing ringing: keys do their usual job
-    CHECK(alarm.key(true) == Alarm::Key::None);
+    CHECK(alarm.shown().empty());
+    CHECK(alarm.key(false, false, T0) == Alarm::Key::None);                   // nothing ringing: keys do their usual job
+    CHECK(alarm.key(true, false, T0) == Alarm::Key::None);
 }
 
 void test_alarm_tab_silences_and_listens() {
@@ -772,9 +781,9 @@ void test_alarm_tab_silences_and_listens() {
     Alarm alarm(fs.sound());
     tool(R"({"action":"start","seconds":30,"label":"Eggs"})", T0);
     alarm.poll(T0 + 30, 5000, false, false);
-    CHECK(alarm.ringing());
-    CHECK(alarm.key(true) == Alarm::Key::Listen);
-    CHECK(!alarm.ringing());
+    CHECK(alarm.showing());
+    CHECK(alarm.key(true, false, T0) == Alarm::Key::Listen);
+    CHECK(!alarm.showing());
     CHECK_EQ(fs.stops, 1);
     CHECK(!audio::Music::get().holding(audio::Music::kAlarm));
 }
@@ -786,9 +795,9 @@ void test_alarm_stops_after_a_minute() {
     tool(R"({"action":"start","minutes":1,"label":"Tea"})", T0);
     alarm.poll(T0 + 60, 5000, false, false);
     CHECK(!alarm.tick(5000 + 59999));
-    CHECK(alarm.ringing());
+    CHECK(alarm.showing());
     CHECK(alarm.tick(5000 + 60000));                               // 60 seconds: it stops by itself
-    CHECK(!alarm.ringing());
+    CHECK(!alarm.showing());
     CHECK_EQ(fs.stops, 1);
     CHECK(!audio::Music::get().holding(audio::Music::kAlarm));
     CHECK(!alarm.tick(5000 + 70000));
@@ -803,7 +812,7 @@ void test_alarm_stops_after_a_minute() {
     alarm.poll(T0 + 60, 1000, false, false);
     CHECK_EQ(fs.starts, before + 1);
     alarm.poll(T0 + 90, 31000, false, false);
-    CHECK(alarm.labels() == std::vector<std::string>({"A", "B"}));
+    CHECK(labels(alarm) == std::vector<std::string>({"A", "B"}));
     CHECK_EQ(fs.starts, before + 2);
     CHECK(!alarm.tick(61000));
     CHECK(alarm.tick(91000));
@@ -844,9 +853,9 @@ void test_damaged_timer_records() {
     CHECK_EQ(Store::get().reminders().size(), 1);
     FakeSound fs;
     Alarm alarm(fs.sound());
-    const std::vector<timers::Ended> ended = alarm.poll(T0 + 60, 1000, false, false);
+    const std::vector<timers::Fired> ended = alarm.poll(T0 + 60, 1000, false, false);
     CHECK(ended.size() == 1 && ended[0].label == "Pasta" && !ended[0].missed);
-    CHECK(alarm.ringing());
+    CHECK(alarm.showing());
     alarm.stop();
 }
 
@@ -875,6 +884,261 @@ void test_full_disk() {
     CHECK(timer_id("Pasta") != 0);
 }
 
+// ---------------------------------------------------------------- reminders that come due
+// A reminder comes due on the banner the timers use. One that chimes neither rings nor holds the music
+// (the app chimes it); an alarm rings as a timer does. The snooze key sets each reminder on the banner
+// once more, ten minutes on, as it was; any other key is done with it, and a one-off is then gone.
+void test_reminder_done_and_snooze() {
+    reset_store();
+    audio::Music &music = audio::Music::get();
+    Store &store = Store::get();
+    FakeSound fs;
+    Alarm alarm(fs.sound());
+    store.add_reminder("Call the bank", T0 + 60);
+    CHECK(alarm.poll_reminders(T0 + 59, 1000, false, false).empty());   // not yet
+    std::vector<timers::Fired> due = alarm.poll_reminders(T0 + 60, 2000, false, false);
+    CHECK(due.size() == 1 && due[0].kind == timers::Fired::Kind::Reminder && due[0].label == "Call the bank" &&
+          due[0].at == T0 + 60 && !due[0].missed);
+    CHECK(alarm.showing() && alarm.snoozes() && !alarm.sounding());
+    CHECK_EQ(alarm.title(), "Reminder");
+    CHECK_EQ(fs.starts, 0);
+    CHECK(!music.holding(audio::Music::kAlarm));
+    CHECK(store.reminders().empty());                              // a one-off is taken as it comes due
+    CHECK(alarm.poll_reminders(T0 + 61, 3000, false, false).empty());   // and comes due once
+    CHECK(alarm.key(false, true, T0 + 70) == Alarm::Key::Snooze);
+    CHECK(!alarm.showing() && alarm.shown().empty());
+    std::vector<Reminder> left = store.reminders();
+    CHECK(left.size() == 1 && left[0].text == "Call the bank" && left[0].due == T0 + 70 + timers::kSnoozeSeconds &&
+          left[0].repeat.empty() && !left[0].alarm);
+    CHECK_EQ(alarm.poll_reminders(T0 + 670, 4000, false, false).size(), 1);
+    CHECK(alarm.key(false, false, T0 + 680) == Alarm::Key::Done); // any other key: done
+    CHECK(store.reminders().empty());
+    CHECK(alarm.key(false, true, T0 + 681) == Alarm::Key::None);  // nothing showing: Z is Z again
+
+    // An alarm rings until a key and holds the music; snoozed, it comes back as an alarm.
+    store.add_reminder("Wake up", T0 + 3600, "", true);
+    due = alarm.poll_reminders(T0 + 3600, 5000, false, false);
+    CHECK(due.size() == 1 && due[0].kind == timers::Fired::Kind::Alarm);
+    CHECK(alarm.showing() && alarm.sounding() && music.holding(audio::Music::kAlarm));
+    CHECK_EQ(alarm.title(), "Alarm");
+    CHECK_EQ(fs.starts, 1);
+    CHECK(alarm.key(false, true, T0 + 3605) == Alarm::Key::Snooze);
+    CHECK(!alarm.sounding() && !music.holding(audio::Music::kAlarm));
+    CHECK_EQ(fs.stops, 1);
+    left = store.reminders();
+    CHECK(left.size() == 1 && left[0].alarm && left[0].due == T0 + 3605 + timers::kSnoozeSeconds);
+    alarm.poll_reminders(T0 + 4205, 6000, false, false);
+    CHECK(alarm.key(true, false, T0 + 4210) == Alarm::Key::Listen);   // TAB: done, and the app listens
+    CHECK(store.reminders().empty());
+    // Left alone, the banner goes after a minute, as the ring does: the reminder is done.
+    store.add_reminder("Bins", T0 + 5000);
+    alarm.poll_reminders(T0 + 5000, 7000, false, false);
+    CHECK(!alarm.tick(7000 + timers::kRingMs - 1) && alarm.showing());
+    CHECK(alarm.tick(7000 + timers::kRingMs) && !alarm.showing());
+    CHECK(store.reminders().empty());
+    // A calendar event's alert is on the banner as a reminder is, and snoozes into one.
+    CalEvent dentist;
+    dentist.title = "Dentist";
+    dentist.start = T0 + 9000;
+    dentist.remind_min = 30;
+    store.add_event(dentist);
+    due = alarm.poll_reminders(T0 + 9000 - 1800, 8000, false, false);
+    CHECK(due.size() == 1 && due[0].label == "Dentist at 10:30" && due[0].kind == timers::Fired::Kind::Reminder);
+    CHECK(alarm.key(false, true, T0 + 7200) == Alarm::Key::Snooze);
+    left = store.reminders();
+    CHECK(left.size() == 1 && left[0].text == "Dentist at 10:30" && left[0].due == T0 + 7200 + timers::kSnoozeSeconds);
+}
+
+// Timers and reminders on one banner: both named. The snooze key puts the reminders off and silences the
+// timers; over timers alone it is any key.
+void test_banner_shared() {
+    reset_store();
+    FakeSound fs;
+    Alarm alarm(fs.sound());
+    tool(R"({"action":"start","minutes":1,"label":"Tea"})", T0);
+    Store::get().add_reminder("Call the bank", T0 + 60);
+    alarm.poll(T0 + 60, 1000, false, false);
+    CHECK_EQ(alarm.title(), "Time's up");
+    CHECK(!alarm.snoozes());
+    alarm.poll_reminders(T0 + 60, 1000, false, false);
+    CHECK_EQ(alarm.title(), "2 timers and reminders");
+    CHECK_EQ(alarm.names(), "Tea, Call the bank");
+    CHECK(alarm.snoozes());
+    CHECK(alarm.key(false, true, T0 + 61) == Alarm::Key::Snooze);
+    CHECK(Store::get().timers().empty());
+    CHECK_EQ(Store::get().reminders().size(), 1);
+    tool(R"({"action":"start","minutes":1,"label":"Eggs"})", T0 + 61);
+    tool(R"({"action":"start","minutes":1,"label":"Rice"})", T0 + 61);
+    alarm.poll(T0 + 121, 2000, false, false);
+    CHECK_EQ(alarm.title(), "2 timers are up");
+    CHECK(alarm.key(false, true, T0 + 122) == Alarm::Key::Done);
+    CHECK_EQ(Store::get().reminders().size(), 1);                  // nothing more was set
+    Store::get().add_reminder("Bins", T0 + 600);
+    alarm.poll_reminders(T0 + 661, 3000, false, false);
+    CHECK_EQ(alarm.title(), "2 reminders");
+    alarm.stop();
+}
+
+// A repeating reminder moves on to its next time as it comes due, whatever is pressed, reckoned from its first
+// time (a monthly 31st stays the 31st); weekdays leave out the weekend. It is kept so across a restart, and lists
+// once for each time it comes round in a range.
+void test_repeating_reminder() {
+    reset_store();
+    Store &store = Store::get();
+    FakeSound fs;
+    Alarm alarm(fs.sound());
+    // T0 is a Friday, 08:00.
+    const int pills = store.add_reminder("Take my pills", T0, "weekdays", false, T0);
+    CHECK_EQ(alarm.poll_reminders(T0, 1000, false, false).size(), 1);
+    alarm.key(false, false, T0 + 5);                               // done
+    std::vector<Reminder> left = store.reminders();
+    CHECK(left.size() == 1 && left[0].id == pills && left[0].due == T0 + 3 * 86400);   // Monday
+    store.load();                                                  // the app is closed and opened again
+    left = store.reminders();
+    CHECK(left.size() == 1 && left[0].repeat == "weekdays" && left[0].due == T0 + 3 * 86400);
+    CHECK(left.size() == 1 && left[0].first.day == 15 && left[0].first.hour == 8 && left[0].first.minute == 0);   // Fri 15 Jan, 08:00
+    const std::vector<Reminder> fortnight = store.reminders_between(T0, T0 + 14 * 86400);
+    CHECK_EQ(fortnight.size(), 9);                                 // Mon to Fri, then Mon to Thu
+    CHECK(!fortnight.empty() && fortnight[0].due == T0 + 3 * 86400 && fortnight.back().due == T0 + 13 * 86400);
+
+    // Begun on a day gone by ("every day at 8", said at nine), it is due when it next comes round.
+    reset_store();
+    store.add_reminder("Walk", T0 - 86400, "daily", false, T0 + 3600);
+    left = store.reminders();
+    CHECK(left.size() == 1 && left[0].due == T0 + 86400 && left[0].first.day == 14);
+
+    // A monthly 31st: the last day of a shorter month, and the 31st again after it.
+    reset_store();
+    const time_t jan31 = util::make_local(2027, 1, 31, 9, 0);
+    store.add_reminder("Pay the rent", jan31, "monthly", false, jan31);
+    CHECK_EQ(store.take_due_alerts(jan31).size(), 1);
+    CHECK_EQ(store.reminders()[0].due, util::make_local(2027, 2, 28, 9, 0));
+    CHECK_EQ(store.take_due_alerts(util::make_local(2027, 2, 28, 9, 0)).size(), 1);
+    CHECK_EQ(store.reminders()[0].due, util::make_local(2027, 3, 31, 9, 0));
+    CHECK(store.reminders()[0].repeat == "monthly");
+    // On disk: the repeat and its first time.
+    const json file = util::load_json(util::data_dir() + "/reminders.json", json::array());
+    CHECK(file.size() == 1 && file[0].value("repeat", "") == "monthly" && file[0].value("first", "") == "2027-01-31 09:00" &&
+          !file[0].contains("alarm"));
+}
+
+// What came due while the app was closed: one rule for reminders and calendar alerts (the owner, 2026-11-29). Up
+// to six hours late it comes up on the banner, chimed, with Done and Snooze, the chat saying when it was due; an
+// alarm an earlier run left rings only on time (under two minutes late, as a timer). Later than six hours it is
+// only shown, as missed. A repeating one moves on to its next time from now, once, however many times it went by.
+void test_missed_reminders() {
+    reset_store();
+    Store &store = Store::get();
+    store.add_reminder("Ten minutes ago", T0 - 600);
+    store.add_reminder("Just now", T0 - 90, "", true);
+    store.add_reminder("Late alarm", T0 - 600, "", true);
+    store.add_reminder("Long gone", T0 - 7 * 3600);
+    store.add_reminder("Every morning", T0 - 3 * 86400, "daily", false, T0 - 3 * 86400);
+    store.load();
+    FakeSound fs;
+    Alarm alarm(fs.sound());
+    const std::vector<timers::Fired> due = alarm.poll_reminders(T0, 1000, false, false);
+    CHECK_EQ(due.size(), 5);
+    for (const timers::Fired &f : due) {
+        CHECK(f.missed == (f.label == "Long gone" || f.label == "Every morning"));
+        CHECK(f.late == (f.label != "Just now"));
+        CHECK(f.rings == (f.label == "Just now"));
+    }
+    CHECK(labels(alarm) == std::vector<std::string>({"Ten minutes ago", "Just now", "Late alarm"}));
+    CHECK_EQ(fs.starts, 1);                                        // only the alarm under two minutes late rings
+    std::vector<Reminder> left = store.reminders();
+    CHECK(left.size() == 1 && left[0].text == "Every morning" && left[0].due == T0 + 86400);
+    CHECK(alarm.key(false, true, T0 + 5) == Alarm::Key::Snooze);   // snoozed, the late alarm rings next time
+    left = store.reminders();
+    CHECK(std::count_if(left.begin(), left.end(), [](const Reminder &r) { return r.text == "Late alarm" && r.alarm; }) == 1);
+
+    // Calendar alerts by the same rule: half an hour late, on the banner; seven hours late (an all-day event's
+    // 09:00 alert, noticed at 16:00), missed. Each comes up once.
+    reset_store();
+    CalEvent call;
+    call.title = "Call";
+    call.start = T0 + 3600;
+    call.remind_min = 60;                                          // its alert at T0
+    store.add_event(call);
+    CHECK_EQ(alarm.poll_reminders(T0 + 1800, 2000, false, false).size(), 1);
+    CHECK(alarm.shown().size() == 1 && alarm.shown()[0].late && !alarm.shown()[0].missed && alarm.shown()[0].at == T0);
+    CHECK(alarm.poll_reminders(T0 + 1801, 2000, false, false).empty());
+    alarm.stop();
+    CalEvent day;
+    day.title = "Bins";
+    day.all_day = true;
+    day.start = util::start_of_day(T0);
+    day.remind_min = 0;                                            // its alert at 09:00 on the day
+    store.add_event(day);
+    std::vector<timers::Fired> fired = alarm.poll_reminders(util::start_of_day(T0) + 16 * 3600, 3000, false, false);
+    CHECK(fired.size() == 1 && fired[0].missed && !alarm.showing());
+    CHECK(alarm.poll_reminders(util::start_of_day(T0) + 16 * 3600 + 1, 3000, false, false).empty());
+
+    reset_store();
+    store.add_reminder("This run", T0 - 600);                      // the microphone was open a long while
+    CHECK_EQ(alarm.poll_reminders(T0, 2000, true, false).size(), 0);   // it waits while it is open
+    const std::vector<timers::Fired> late = alarm.poll_reminders(T0, 2000, false, false);
+    CHECK(late.size() == 1 && !late[0].missed && late[0].late && alarm.showing());
+    alarm.stop();
+    store.add_reminder("Wake up", T0 - 600, "", true);             // an alarm set in this run rings however late
+    fired = alarm.poll_reminders(T0, 4000, false, false);
+    CHECK(fired.size() == 1 && fired[0].rings && alarm.sounding());
+    alarm.stop();
+}
+
+// A repeating reminder keeps its clock time in the zone the device is in now: "every day at 7", set in London,
+// rings at 07:00 in New York once the zone has changed, and a one-off stays the instant it was (the owner,
+// 2026-11-29). The calendar keeps its start as an instant (its tools, editor and file would all need a clock time).
+void test_zone_change() {
+    reset_store();
+    Store &store = Store::get();
+    util::apply_timezone("Europe/London");
+    const time_t seven = util::make_local(2027, 1, 18, 7, 0);
+    store.add_reminder("Wake up", seven, "daily", true, seven - 3600);
+    store.add_reminder("Flight", seven + 6 * 3600);
+    util::apply_timezone("America/New_York");
+    std::vector<Reminder> left = store.reminders();
+    CHECK(left.size() == 2);
+    for (const Reminder &r : left) {
+        if (r.text == "Wake up") CHECK_EQ(util::format_time(r.due, "%Y-%m-%d %H:%M"), "2027-01-18 07:00");   // New York's 07:00
+        else CHECK_EQ(r.due, seven + 6 * 3600);                                                       // the instant it was
+    }
+    const time_t ny_seven = util::make_local(2027, 1, 18, 7, 0);
+    CHECK_EQ(store.take_due_alerts(ny_seven).size(), 1);
+    left = store.reminders();
+    for (const Reminder &r : left)
+        if (r.text == "Wake up") CHECK_EQ(util::format_time(r.due, "%Y-%m-%d %H:%M"), "2027-01-19 07:00");
+    store.load();                                                  // kept so across a restart
+    for (const Reminder &r : store.reminders())
+        if (r.text == "Wake up") CHECK_EQ(util::format_time(r.due, "%Y-%m-%d %H:%M"), "2027-01-19 07:00");
+    util::apply_timezone("UTC");
+}
+
+// The hour the clocks go back over happens twice. A daily reminder (or calendar event) at 01:30 that night came
+// round twice, an hour apart, when the clock time was read the way the C library's previous call suggested; it is
+// always the first of the two now.
+void test_clocks_go_back() {
+    reset_store();
+    Store &store = Store::get();
+    util::apply_timezone("Europe/London");
+    const time_t first = util::make_local(2026, 10, 25, 1, 30);
+    CHECK_EQ(util::format_time(first, "%H:%M %Z"), "01:30 BST");
+    store.add_reminder("Pills", first, "daily", false, first - 60);
+    util::make_local(2026, 12, 1, 12, 0);                          // a winter time read just before
+    CHECK_EQ(store.take_due_alerts(first).size(), 1);
+    util::make_local(2026, 12, 1, 12, 0);
+    const std::vector<Reminder> left = store.reminders();
+    CHECK(left.size() == 1 && util::format_time(left[0].due, "%Y-%m-%d %H:%M") == "2026-10-26 01:30");
+    CalEvent e;
+    e.title = "Pills";
+    e.start = first;
+    e.repeat = "daily";
+    store.add_event(e);
+    util::make_local(2026, 12, 1, 12, 0);
+    CHECK_EQ(store.events_between(first - 3600, first + 26 * 3600).size(), 2);   // the 25th and the 26th, not three
+    util::apply_timezone("UTC");
+}
+
 void test_alarm_waits_while_recording() {
     reset_store();
     FakeSound fs;
@@ -882,12 +1146,12 @@ void test_alarm_waits_while_recording() {
     tool(R"({"action":"start","minutes":1,"label":"Tea"})", T0);
     CHECK(alarm.poll(T0 + 60, 1000, true, false).empty());         // the microphone is open: it waits
     CHECK(alarm.poll(T0 + 75, 16000, true, false).empty());
-    CHECK(!alarm.ringing());
+    CHECK(!alarm.showing());
     CHECK_EQ(fs.starts, 0);
     CHECK(timer_id("Tea") != 0);                                   // still there, showing 0:00
-    const std::vector<timers::Ended> ended = alarm.poll(T0 + 80, 21000, false, false);   // closed: now it rings
+    const std::vector<timers::Fired> ended = alarm.poll(T0 + 80, 21000, false, false);   // closed: now it rings
     CHECK(ended.size() == 1 && !ended[0].missed);
-    CHECK(alarm.ringing());
+    CHECK(alarm.showing());
     CHECK_EQ(fs.starts, 1);
     alarm.stop();
 }
@@ -898,10 +1162,10 @@ void test_alarm_quiet_when_muted() {
     Alarm alarm(fs.sound());
     tool(R"({"action":"start","minutes":1,"label":"Tea"})", T0);
     alarm.poll(T0 + 60, 1000, false, true);
-    CHECK(alarm.ringing());                                        // the banner shows
+    CHECK(alarm.showing());                                        // the banner shows
     CHECK(!alarm.sounding());
     CHECK_EQ(fs.starts, 0);                                        // but mute is respected
-    CHECK(alarm.key(false) == Alarm::Key::Silence);
+    CHECK(alarm.key(false, false, T0) == Alarm::Key::Done);
     CHECK_EQ(fs.stops, 0);
 }
 
@@ -934,7 +1198,7 @@ void test_more_time_after_the_alarm() {
     tool(R"({"action":"start","minutes":5,"label":"Food out of the oven"})", T0);
     tool(R"({"action":"start","minutes":30,"label":"Study"})", T0);
     alarm.poll(T0 + 300, 1000, false, false);
-    CHECK(alarm.key(true) == Alarm::Key::Listen);                  // TAB: "give it five more minutes"
+    CHECK(alarm.key(true, false, T0) == Alarm::Key::Listen);                  // TAB: "give it five more minutes"
     json j = parsed(tool(R"({"action":"add_time","minutes":5})", T0 + 310));
     CHECK_EQ(text(j["restarted"]["label"]), "Food out of the oven");
     CHECK_EQ(timer_end("Food out of the oven"), T0 + 610);
@@ -1173,6 +1437,12 @@ int main() {
     run("alarm: before the file", test_rings_before_the_file_is_written);
     run("alarm: waits while recording", test_alarm_waits_while_recording);
     run("alarm: muted", test_alarm_quiet_when_muted);
+    run("reminders: done and snooze", test_reminder_done_and_snooze);
+    run("reminders: one banner with timers", test_banner_shared);
+    run("reminders: repeating", test_repeating_reminder);
+    run("reminders: missed", test_missed_reminders);
+    run("reminders: a change of zone", test_zone_change);
+    run("reminders: the hour that happens twice", test_clocks_go_back);
     run("music hold", test_music_hold);
     run("more time after the alarm", test_more_time_after_the_alarm);
     run("more time: which timer", test_more_time_which_timer);

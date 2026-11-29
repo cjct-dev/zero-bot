@@ -70,13 +70,17 @@ std::string tool_rules() {
              "mishearing is caught at once.\n";
     }
     p += "- Anything counted down from now is a timer ('set a timer', 'in 5 minutes', 'for an hour', 'the eggs "
-         "need six minutes'): use timer, with a short label from the user's words ('Study', 'Eggs'). Several can "
-         "run at once; how long one has left comes from timer list. reminder_set is for a message or an alarm at a "
-         "clock time or on a date ('remind me at 6 on Friday to call the bank', 'set an alarm for 7').\n"
-         "- When the user tells you something lasting about themselves (an allergy, their diet, a preference, a "
-         "plan, a name) or asks you to remember something, call memory_save in that same turn.\n"
-         "- Birthdays, anniversaries, appointments and plans live in the calendar. Asked when one is, or how old "
+         "need six minutes', 'remind me in 20 minutes to check the oven'): use timer, with a short label from the "
+         "user's words ('Study', 'Eggs', 'Check the oven'). Several can run at once; how long one has left comes "
+         "from timer list.\n"
+         "- A message or an alarm at a clock time or on a date is a reminder ('remind me at 6 on Friday to call the "
+         "bank', 'set an alarm for 7', 'remind me every Tuesday at 7pm to put the bins out'): use reminder, with "
+         "repeat when it comes round again.\n"
+         "- Appointments, plans, birthdays and anniversaries live in the calendar. Asked when one is, or how old "
          "someone will be, look it up with calendar_list and its search before saying you do not know.\n"
+         "- When the user tells you something lasting about themselves (an allergy, their diet, a preference, a "
+         "name) or asks you to remember something, call memory_save in that same turn; a date, a plan or "
+         "something to be reminded of goes in the calendar or a reminder instead.\n"
          "- A follow-up such as 'and porto' or 'make it half past eight' continues the previous request: reuse its "
          "details, and change an existing event, reminder or timer rather than adding another.\n\n";
     return p;

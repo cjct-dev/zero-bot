@@ -167,8 +167,8 @@ def run_all(root):
     error(s, "weather", {"days": True}, "days must be a number, such as 5, not true")
     error(s, "breathe", {"minutes": "a few"}, "minutes must be a number")
     ok(s, "breathe", {"minutes": ""}, '"minutes":5')                       # empty text for a number is "not given"
-    error(s, "reminder_set", {"text": "tea", "minutes": 5}, "give either in_minutes or at",
-          "no argument called 'minutes'", "its arguments are at, in_minutes, text")
+    error(s, "reminder", {"action": "set", "text": "tea", "minutes": 5}, "at is required",
+          "no argument called 'minutes'", "its arguments are action, alarm, at, id, repeat, text")
     error(s, "timer", {"action": "start", "minutes": "five"}, "minutes must be a number")
     error(s, "calendar_delete", {"id": [1]}, "id must be a whole number", "not a list")
     # A number sent as text is a number as a whole, spaces aside: "20 minutes" and "0x10" are not numbers.
@@ -226,7 +226,7 @@ def run_all(root):
                            "say": "Bin collection added, every Tuesday at 7am."}, '"saved"')
     ok(c, "calendar_add", {"title": "Gym", "start": "2030-12-02 18:00", "say": "Gym on Mondays and Tuesdays."}, '"saved"')
     ok(c, "calendar_add", {"title": "Call", "start": "2030-12-02 18:00", "say": "Added the call for 2 December."}, '"saved"')
-    error(c, "reminder_set", {"text": "Bins out", "at": "2030-12-02 19:00", "say": "I'll remind you on Tuesday evening."},
+    error(c, "reminder", {"action": "set", "text": "Bins out", "at": "2030-12-02 19:00", "say": "I'll remind you on Tuesday evening."},
           "at 2030-12-02 is a Monday, but say calls it Tuesday")
     error(c, "calendar_add", {"title": "x" * 500, "start": "2030-01-10 10:00"}, "under 120 characters")
     error(c, "calendar_add", {"title": "Soon", "start": "2030-01-10 10:00", "remind_minutes_before": 1e300}, "at most a year")
@@ -251,42 +251,80 @@ def run_all(root):
     ok(c, "calendar_delete", {"id": 1}, "deleted")
     error(c, "calendar_delete", {"id": 1}, "no event has id 1")
 
-    # ---- reminders
+    # ---- reminders: one tool (set, list, cancel), once or repeating, chimed or ringing as an alarm
     r = State(root, "reminders")
-    ok(r, "reminder_set", {"text": "Call the bank", "at": "2030-12-01 18:00"}, '"set":true')
-    ok(r, "reminder_set", {"text": "Tea", "in_minutes": 5}, '"set":true')
-    error(r, "reminder_set", {"in_minutes": 5}, "text is required")
-    error(r, "reminder_set", {"text": "  ", "in_minutes": 5}, "text is required")
-    error(r, "reminder_set", {"text": "Tea", "at": "2030-12-25"}, "needs a clock time")
-    error(r, "reminder_set", {"text": "Tea", "in_minutes": 0}, "more than 0")
-    error(r, "reminder_set", {"text": "Tea", "in_minutes": "nan"}, "in_minutes must be a number", "'nan' is not one")
-    error(r, "reminder_set", {"text": "Tea", "in_minutes": 1e12}, "within a year")
-    error(r, "reminder_set", {"text": "Tea", "at": "2030-02-30 10:00"}, "is not one")
-    error(r, "reminder_set", {"text": "Tea"}, "give either in_minutes or at")
-    ok(r, "reminder_set", {"text": "Both", "in_minutes": 0, "at": "2030-12-25 10:00"}, "2030-12-25 10:00")
-    ok(r, "reminder_list", {}, "Call the bank")
-    error(r, "reminder_cancel", {"id": "x"}, "whole number")
+    R = "reminder"
+    ok(r, R, {"action": "set", "text": "Call the bank", "at": "2030-12-01 18:00"}, '"set":true', '"due":"Sunday 2030-12-01 18:00"')
+    error(r, R, {"action": "set", "at": "2030-12-01 18:00"}, "text is required")
+    error(r, R, {"action": "set", "text": "  ", "at": "2030-12-01 18:00"}, "text is required")
+    ok(r, R, {"action": "set", "at": "2030-12-02 07:00", "alarm": True}, '"alarm":true', '"text":"Alarm"')   # an alarm needs no words
+    ok(r, R, {"action": "set", "text": "Wake up", "at": "2030-12-03 06:30", "alarm": "yes"}, '"alarm":true')
+    error(r, R, {"action": "set", "text": "Wake up", "at": "2030-12-03 06:30", "alarm": "maybe"}, "alarm must be true or false")
+    error(r, R, {"action": "set", "text": "Tea", "at": "2030-12-25"}, "needs a clock time")
+    error(r, R, {"action": "set", "text": "Tea"}, "at is required", "is a timer")
+    # A countdown from now is a timer: the reminder takes no in_minutes.
+    error(r, R, {"action": "set", "text": "Tea", "in_minutes": 5}, "at is required", "no argument called 'in_minutes'")
+    error(r, R, {"action": "set", "text": "Tea", "at": "2030-02-30 10:00"}, "is not one")
+    error(r, R, {"action": "set", "text": "Tea", "at": "2020-02-03 10:00"}, "in the past")
+    error(r, R, {"action": "set", "text": "x" * 400, "at": "2030-12-03 19:00"}, "under 300 characters")
+    error(r, R, {"action": "set", "text": "Bins", "at": "2030-12-03 19:00", "repeat": "fortnightly"},
+          "repeat must be one of none, daily, weekdays, weekly, monthly, yearly")
+    error(r, R, {"action": "frobnicate"}, "action must be set, list or cancel")
+    error(r, R, {}, "action must be set, list or cancel")
+    ok(r, R, {"action": "set", "text": "Line\nbreak\u0007 \u200bhidden", "at": "2030-12-05 10:00"}, '"set":true')
+    saved = r.file("data", "zero-bot", "reminders.json") or []
+    check("control and hidden characters are not kept in a reminder", saved and all("\n" not in x["text"] and "\u200b" not in x["text"]
+                                                                                   for x in saved), saved)
+    # Repeats: the say is checked against the first time's weekday; a repeat begun on a day gone by, or on a
+    # weekend for weekdays, is due when it next comes round.
+    error(r, R, {"action": "set", "text": "Bins out", "at": "2030-12-02 19:00", "repeat": "weekly",
+                 "say": "I'll remind you every Tuesday evening."}, "at 2030-12-02 is a Monday, but say calls it Tuesday")
+    ok(r, R, {"action": "set", "text": "Put the bins out", "at": "2030-12-03 19:00", "repeat": "weekly",
+              "say": "I'll remind you every Tuesday at 7pm."}, '"repeats":"weekly"', '"due":"Tuesday 2030-12-03 19:00"')
+    ok(r, R, {"action": "set", "text": "Take my pills", "at": "2030-11-30 08:00", "repeat": "weekdays"},
+       '"repeats":"weekdays"', '"due":"Monday 2030-12-02 08:00"')
+    out = ok(r, R, {"action": "set", "text": "Stretch", "at": "2020-01-06 07:00", "repeat": "Every weekday"}, '"repeats":"weekdays"')
+    check("a repeat begun long ago is due next time round", json.loads(out).get("due", "") > "2026", out)
+    ok(r, R, {"action": "list"}, '"reminders"', "Call the bank", '"repeats":"weekly"', '"alarm":true')
+    saved = r.file("data", "zero-bot", "reminders.json") or []
+    bank = [x for x in saved if x.get("text") == "Call the bank"]
+    bins = [x for x in saved if x.get("text") == "Put the bins out"]
+    check("a one-off reminder's record keeps the shape it always had",
+          len(bank) == 1 and not any(k in bank[0] for k in ("repeat", "first", "alarm", "kind")), bank)
+    check("a repeat is kept with its first time, as a clock time", len(bins) == 1 and bins[0].get("repeat") == "weekly" and
+          bins[0].get("first") == "2030-12-03 19:00", bins)
+    # calendar_list lists the reminders that fall in its range beside the events, a weekly one each week.
+    out = ok(r, "calendar_list", {"from": "2030-12-01", "to": "2030-12-14"}, '"reminders"', "Call the bank")
+    listed = json.loads(out).get("reminders", [])
+    check("a weekly reminder is listed each week of a range", [x["due"] for x in listed if x["text"] == "Put the bins out"] ==
+          ["Tuesday 2030-12-03 19:00", "Tuesday 2030-12-10 19:00"], out)
+    out = ok(r, "calendar_list", {"search": "bins", "from": "2030-12-01", "to": "2030-12-31"}, "Put the bins out")
+    check("found by search, a repeating reminder is listed once", len(json.loads(out).get("reminders", [])) == 1, out)
+    error(r, "calendar_delete", {"id": bins[0]["id"] if bins else 0}, "is a reminder, not an event: cancel it with reminder")
+    # Cancel takes an id.
+    error(r, R, {"action": "cancel"}, "id is required", "with action list")
+    error(r, R, {"action": "cancel", "id": "x"}, "whole number")
     # "1oops" is not reminder 1 (its first digits were once taken for the id).
-    error(r, "reminder_cancel", {"id": "1oops"}, "id must be a whole number such as 12", "'1oops' is not one")
+    error(r, R, {"action": "cancel", "id": "1oops"}, "id must be a whole number such as 12", "'1oops' is not one")
     check("a malformed id cancels nothing", any(x.get("id") == 1 for x in r.file("data", "zero-bot", "reminders.json") or []),
           r.file("data", "zero-bot", "reminders.json"))
     # A cancel whose confirmation claims a new time it did not set (suite case reminder-028: "at 10
-    # instead" said with reminder_cancel alone) is refused, and nothing is cancelled.
+    # instead" said with the cancel alone) is refused, and nothing is cancelled.
     for say, word in [("Done — I'll remind you to call the bank tomorrow at 10 instead.", "i'll remind you"),
                       ("Moved your reminder to 10.", "moved"), ("Your reminder is now at 10.", "now at"),
                       ("Changed it to 10 o'clock.", "changed it to"), ("I’ve set a new one for 10.", "i've set"),
                       ("OK, 10 instead.", "instead"), ("Rescheduled for tomorrow.", "rescheduled")]:
-        error(r, "reminder_cancel", {"id": 1, "say": say}, "reminder_cancel only cancels", '("%s")' % word,
-              "nothing was done", "send reminder_set for the new time and this cancel together, in one reply")
+        error(r, R, {"action": "cancel", "id": 1, "say": say}, "cancelling a reminder sets no new time", '("%s")' % word,
+              "nothing was done", "send its set for the new time and this cancel together, in one reply")
     check("a refused cancel leaves the reminder there", any(x.get("id") == 1 for x in r.file("data", "zero-bot", "reminders.json") or []),
           r.file("data", "zero-bot", "reminders.json"))
     for i, say in enumerate(["Cancelled your 9 o'clock reminder.", "Your 9 o'clock reminder is now cancelled.",
                              "Done, I won't remind you to call the bank.", "Cancelled. Shall I set a new one for 10?",
                              "Removed the reminder."]):
-        rid = json.loads(ok(r, "reminder_set", {"text": "Keep %d" % i, "in_minutes": 30}, '"set":true'))["id"]
-        ok(r, "reminder_cancel", {"id": rid, "say": say}, "cancelled")
-    ok(r, "reminder_cancel", {"id": 1}, "cancelled")
-    error(r, "reminder_cancel", {"id": 1}, "no reminder has id 1")
+        rid = json.loads(ok(r, R, {"action": "set", "text": "Keep %d" % i, "at": "2030-12-0%d 10:00" % (i + 1)}, '"set":true'))["id"]
+        ok(r, R, {"action": "cancel", "id": rid, "say": say}, "cancelled")
+    ok(r, R, {"action": "cancel", "id": 1}, "cancelled")
+    error(r, R, {"action": "cancel", "id": 1}, "no reminder has id 1", "timers are cancelled with timer")
     # The other cancels and deletes that take a confirmation.
     ok(r, "timer", {"action": "start", "minutes": 10, "label": "pasta"}, '"started"')
     error(r, "timer", {"action": "cancel", "say": "Cancelled; your new timer is for 15 minutes."}, "starts no new one", "use add_time")

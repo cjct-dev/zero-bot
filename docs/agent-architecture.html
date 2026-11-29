@@ -375,11 +375,11 @@ footer { margin-top: 48px; color: var(--muted); font-size: 0.82rem; border-top: 
         <code>add_time</code>, several at once with labels. The time left shows in the status bar and an alarm rings at the
         end (<code>audio::AlarmSound</code>, the banner <code>AlarmView</code>).</td><td><code>reminders.json</code>
         (records with <code>"kind": "timer"</code>)</td><td class="say"><span class="yes">start, cancel, add_time</span></td></tr>
-      <tr><th><code>reminder_set</code></th><td>A reminder or an alarm at a clock time (<code>at</code>) or after some minutes
-        (<code>in_minutes</code>); countdowns are timers. It fires through <code>App::check_alerts()</code>, so only while the
-        app is running.</td><td><code>reminders.json</code></td><td class="say"><span class="yes">yes</span></td></tr>
-      <tr><th><code>reminder_list</code></th><td>Pending reminders with their ids.</td><td><code>reminders.json</code>, read only</td><td class="say"><span class="no">no</span></td></tr>
-      <tr><th><code>reminder_cancel</code></th><td>Cancels a reminder by id.</td><td><code>reminders.json</code></td><td class="say"><span class="yes">yes</span></td></tr>
+      <tr><th><code>reminder</code></th><td>Reminders and alarms at a clock time (<code>at</code>): <code>set</code>, once or
+        repeating (<code>repeat</code>), an alarm ringing until a key (<code>alarm</code>); <code>list</code>; <code>cancel</code>
+        by id. Countdowns are timers. What comes due goes on the banner timers use (<code>timers::Alarm</code>,
+        <code>App::check_alerts()</code>), so only while the app is running.</td><td><code>reminders.json</code></td><td
+        class="say"><span class="yes">set, cancel</span></td></tr>
       <tr><th><code>memory_save</code></th><td>Saves a fact of up to 400 characters, or overwrites one with <code>replace_id</code>.
         Memories reach the model through the system prompt; there is no tool to list them.</td><td><code>memory.json</code></td><td class="say"><span class="yes">yes</span></td></tr>
       <tr><th><code>memory_delete</code></th><td>Deletes a memory by id.</td><td><code>memory.json</code></td><td class="say"><span class="yes">yes</span></td></tr>

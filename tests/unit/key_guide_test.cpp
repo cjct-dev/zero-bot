@@ -142,8 +142,13 @@ void test_guide_matches_keys() {
     const std::string chat = sections.front().title, anywhere = sections[1].title, settings = sections.back().title;
     for (const char *k : {"TAB", "ENTER", "SPACE", "SPACE SPACE", "del del", "ESC", "hold ESC", "F  X", "fn+F  fn+X", "H"})
         check(all.count(chat + ": " + k) == 1, std::string("the chat screen's keys include ") + k);
-    for (const char *k : {"fn+S  fn+D", "fn+A", "fn+U  fn+I", "fn+Q", "fn+W  fn+E", "any key"})
+    for (const char *k : {"fn+S  fn+D", "fn+A", "fn+U  fn+I", "fn+Q", "fn+W  fn+E", "any key", "Z"})
         check(all.count(anywhere + ": " + k) == 1, std::string("the keys that work everywhere include ") + k);
+    // Z snoozes the reminders on the alarm's banner, which takes a key before anything else does; on the chat
+    // screen it has no job of its own.
+    check(keyguide::is_snooze_key(text("z")) && keyguide::is_snooze_key(text("Z")), "Z is the snooze key");
+    check(!keyguide::is_snooze_key(text("z", 2)) && !keyguide::is_snooze_key(text("x")), "only Z, pressed, snoozes");
+    expect(text("z"), ChatKey::TypeHint, "Z on the chat screen");
     for (const char *k : {"F  X", "Z  C", "ENTER", "ESC  del", "SPACE  TAB"})
         check(all.count(settings + ": " + k) == 1, std::string("the keys in settings include ") + k);
     // Any key wakes a screen that has gone off (and does nothing else), and the guide says so.

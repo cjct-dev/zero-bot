@@ -131,7 +131,7 @@ void open_event(Menu &menu, int id) {
         }));
         items.push_back(start_row(menu, e));
         if (!e.repeat.empty()) {
-            const time_t next = next_occurrence(e, midnight(time(nullptr)));
+            const time_t next = next_occurrence(e.start, e.repeat, midnight(time(nullptr)));
             if (next && next != e.start)
                 items.push_back(MenuItem::val("Next", [e, next] { return e.all_day ? util::short_day(next) : util::short_date(next); }, nullptr));
         }
@@ -171,7 +171,7 @@ void open_calendar(Menu &menu) {
         struct Row { CalEvent e; time_t when; bool past; };
         std::vector<Row> rows;
         for (auto &e : events) {
-            const time_t next = next_occurrence(e, e.all_day ? midnight(now) : now - 3600);
+            const time_t next = next_occurrence(e.start, e.repeat, e.all_day ? midnight(now) : now - 3600);
             const bool running = !next && e.end && e.end >= now - 3600;
             rows.push_back({e, next ? next : e.start, !next && !running});
         }
@@ -249,7 +249,11 @@ void open_reminders(Menu &menu) {
         const auto list = Store::get().reminders();
         for (auto &r : list) {
             const int id = r.id;
-            items.push_back(MenuItem::val(r.text.empty() ? "Timer" : r.text, [r] { return util::friendly_when(r.due); }, [&menu, id] {
+            // When it next goes off, and how often a repeating one comes round: "Tomorrow 19:00, weekly". An alarm has
+            // the bell before its name, which a long value never cuts off.
+            const std::string often = r.repeat.empty() ? "" : ", " + r.repeat;
+            const std::string name = (r.alarm ? LV_SYMBOL_BELL " " : "") + (r.text.empty() ? std::string("Timer") : r.text);
+            items.push_back(MenuItem::val(name, [r, often] { return util::friendly_when(r.due) + often; }, [&menu, id] {
                 menu.confirm("Cancel this reminder?", "Cancel reminder", [id] { Store::get().delete_reminder(id); });
             }));
         }

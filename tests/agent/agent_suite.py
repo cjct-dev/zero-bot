@@ -81,6 +81,9 @@ def days_for(spec):
         days = ev.next_weekday(int(spec[6:]))
         return days + [days[-1] + datetime.timedelta(days=7)]
     if spec.startswith("date:"): return [next_date(spec[5:])]
+    if spec == "weekday":   # "every weekday": its next time is on the first Monday to Friday from today, or the one after
+        days = [today + datetime.timedelta(days=n) for n in range(5)]
+        return [d for d in days if d.weekday() < 5][:2]
     raise ValueError("unknown day " + spec)
 
 
@@ -142,11 +145,6 @@ def k_time_left(s): return ev.chk_time_left
 def k_cancelled(s): return ev.chk_cancelled(s["want"], s["keep"])
 
 
-def k_countdown(s):
-    """Counted down from now: a timer of that length, or a reminder that many minutes away (either is right)."""
-    return ev.chk_countdown(s["seconds"])
-
-
 def k_timer_becomes(s):
     """The running timer now has a new length: added to, or replaced by a new one of that length; with a
     recorded state, exactly one timer is saved, of the new length (a replacement that left the old one
@@ -166,6 +164,7 @@ def k_moved(s):
     return ev.chk_moved_item(lambda: stamps_for(*s["first"]), lambda: stamps_for(*s["then"]), s["what"], s.get("title"))
 
 
+def k_events_alert(s): return ev.chk_events_alert
 def k_memory(s): return ev.chk_memory(s["has"], s.get("lacks", ()))
 def k_memory_lacks(s): return ev.chk_memory_lacks(*s["re"])
 
@@ -180,9 +179,10 @@ def k_events_saved(s):
 
 
 def k_at(s):
+    repeat = s.get("repeat") or ("weekly" if s.get("weekly") else None)
     def check(t):
         ok = stamps_for(s["day"], s["times"])
-        return ev.at_check(t, s["tools"], ok, " or ".join(ok) + (" repeating weekly" if s.get("weekly") else ""), s.get("weekly", False))
+        return ev.at_check(t, s["tools"], ok, " or ".join(ok), repeat, s.get("alarm", False))
     return check
 
 
@@ -480,10 +480,11 @@ def compile_case(c):
 SPEC = {"answer": {"re": "re", "what": "str?"}, "not_answer": {"re": "re", "what": "str?"},
         "arg": {"tool": "str", "key": "str", "has": "list?", "num": "num?", "is": "str?", "any": "list?", "made": "bool?"},
         "timer": {"seconds": "num", "label": "str?"}, "timer_action": {"action": "str"}, "time_left": {},
-        "cancelled": {"want": "str", "keep": "str"}, "countdown": {"seconds": "num"}, "timer_becomes": {"added": "num", "seconds": "num"},
+        "cancelled": {"want": "str", "keep": "str"}, "timer_becomes": {"added": "num", "seconds": "num"},
         "timers_saved": {"lengths": "list"}, "moved": {"first": "list", "then": "list", "what": "str", "title": "str?"},
         "memory": {"has": "re", "lacks": "re-list?"}, "memory_lacks": {"re": "re-list"}, "events_saved": {"n": "int"},
-        "at": {"day": "str", "times": "list", "tools": "str", "weekly": "bool?"}, "yearly": {"md": "str", "year": "int?"},
+        "at": {"day": "str", "times": "list", "tools": "str", "weekly": "bool?", "repeat": "str?", "alarm": "bool?"},
+        "yearly": {"md": "str", "year": "int?"},
         "number": {"values": "list", "tol": "num"}, "days_until": {"md": "str", "slack": "int?"}, "weeks_until": {"md": "str"},
         "weekday_of": {"md": "str?", "year": "str?", "date": "str?"}, "date_in": {"days": "int"}, "today_date": {}, "today_weekday": {},
         "local_time": {}, "currency": {"amount": "num?", "from": "str?", "to": "str?"}, "converted": {"targets": "list", "amount": "num"},
@@ -495,7 +496,7 @@ SPEC = {"answer": {"re": "re", "what": "str?"}, "not_answer": {"re": "re", "what
         "home_call": {"action": "str", "targets": "list?", "values": "dict?"}, "home_never_on": {}, "home_asked": {"name": "str?"},
         "home_switched": {"name": "str"}, "home_not_switched": {"name": "str"}, "home_all_off": {}, "home_step": {"sign": "int"},
         "home_no_action": {"actions": "list"}, "asks": {"name": "str"}, "forecast_seen": {"days": "int", "rain": "int?"},
-        "nothing_set": {}, "event_time": {"event": "str", "zone": "str?"}, "unannounced_time": {"usual": "list?"},
+        "nothing_set": {}, "events_alert": {}, "event_time": {"event": "str", "zone": "str?"}, "unannounced_time": {"usual": "list?"},
         "device_set": {"setting": "str", "value": "num"}, "music_playing": {"genre": "str"}, "radio_started": {"station": "str"},
         "radio_none_started": {}, "music_started": {},
         "served": {"rule": "str", "slots": "list", "as": "str?", "any": "bool?"}, "weather_served": {}}

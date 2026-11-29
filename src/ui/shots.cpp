@@ -789,6 +789,10 @@ bool key_words_fit() {
                         width(row.action, theme::body()), Menu::pair_text_width());
                 ok = false;
             }
+    if (!AlarmView::hints_fit()) {
+        fprintf(stderr, "the keys on the alarm's banner do not fit it\n");
+        ok = false;
+    }
     for (const bool configured : {true, false})
         if (width(keyguide::idle_hint(configured), theme::small()) > theme::kScreenW - 12) {
             fprintf(stderr, "the hints on the bottom row do not fit: %s\n", keyguide::idle_hint(configured).c_str());
@@ -1408,17 +1412,60 @@ void App::shots_timers(Shots &shots) {
         Store::get().add_timer("Eggs", 1, time(nullptr) - 5);
         update_timers(sys::now_ms());
         // The first frame drawn before the light comes on has the banner and the countdown.
-        const bool rang = was_off && !display::screen_is_off() && display::frame_current() && alarm.ringing() &&
+        const bool rang = was_off && !display::screen_is_off() && display::frame_current() && alarm.showing() &&
                           banner.visible() && audio::Music::get().holding(audio::Music::kAlarm);
         KeyEvent key; key.key = Key::Char; key.text = "a"; key.state = 1;
         handle_key(key);
         snap("timer-silenced");
-        if (!rang || alarm.ringing() || banner.visible() || chat.typing() || audio::Music::get().holding(audio::Music::kAlarm)) {
+        if (!rang || alarm.showing() || banner.visible() || chat.typing() || audio::Music::get().holding(audio::Music::kAlarm)) {
             fprintf(stderr, "the timer alarm did not ring and stop as it should\n");
             failed = true;
         }
         muted = false;
     }
+    if (!reminders_answered(shots)) failed = true;
+}
+
+// A reminder and an alarm that come due, through the app's own path. The reminder is on the banner with Snooze,
+// and chimes without ringing or holding the music; Z puts it off ten minutes (it is set again for then) and goes
+// no further. The alarm rings as a timer does (silently, as when muted), and any other key is done with it.
+bool App::reminders_answered(Shots &shots) {
+    const bool speak = Settings::get().speak_replies;
+    set([](Settings &s) { s.speak_replies = false; });           // no voice in screenshots
+    muted = true;
+    Store &store = Store::get();
+    auto press = [this](const char *text) {
+        KeyEvent key; key.key = Key::Char; key.text = text; key.state = 1;
+        handle_key(key);
+    };
+    const time_t now = time(nullptr);
+    store.add_reminder("Call the bank", now - 1);
+    check_alerts();
+    const bool shown = alarm.showing() && banner.visible() && alarm.snoozes() && alarm.title() == "Reminder" &&
+                       !alarm.sounding() && !audio::Music::get().holding(audio::Music::kAlarm);
+    shots.snap("reminder-due");
+    press("z");
+    bool snoozed = !alarm.showing() && !banner.visible() && !chat.typing();
+    int again = 0;
+    for (const Reminder &r : store.reminders())
+        if (r.text == "Call the bank") {
+            again = r.id;
+            snoozed = snoozed && r.due >= now + timers::kSnoozeSeconds && r.due <= time(nullptr) + timers::kSnoozeSeconds && !r.alarm;
+        }
+    store.delete_reminder(again);
+    store.add_reminder("Wake up", now - 1, "", true);
+    check_alerts();
+    const bool rings = alarm.showing() && alarm.title() == "Alarm" && audio::Music::get().holding(audio::Music::kAlarm);
+    shots.snap("alarm-due");
+    press("a");
+    const bool done = !alarm.showing() && !banner.visible() && !audio::Music::get().holding(audio::Music::kAlarm) &&
+                      store.reminders().empty();
+    muted = false;
+    set([speak](Settings &s) { s.speak_replies = speak; });
+    if (!(shown && snoozed && again && rings && done))
+        fprintf(stderr, "a reminder or an alarm was not answered as it should be (on the banner with Snooze %d, snoozed %d, "
+                        "set again %d, the alarm rings %d, done %d)\n", shown, snoozed, again != 0, rings, done);
+    return shown && snoozed && again && rings && done;
 }
 
 // The calendar, memories, reminders, timers and smart home the settings pages show.
@@ -1442,6 +1489,8 @@ void App::shots_sample_data(Shots &shots) {
     store.add_memory("Allergic to shellfish");
     store.add_memory("Prefers window seats");
     store.add_reminder("Call the hotel", t0 + 5400);   // fixed, like the timers: the Reminders page shows it
+    store.add_reminder("Wake up", t0 + 3 * 86400 - 3600, "weekdays", true);   // an alarm: the bell before its name
+    store.add_reminder("Put the bins out", t0 + 4 * 86400 + 11 * 3600, "weekly");
     shots.food = store.add_timer("Food out of the oven", 300, t0);
     store.add_timer("Study", 3600, t0 + 19);
     timers::fix_clock(t0 + 60);                    // what the Reminders page counts down from
@@ -1782,7 +1831,9 @@ void App::shots_dark_settings(Shots &shots) {
         bool dark = go_dark();
         store.add_reminder("Water the plants", time(nullptr) - 1);
         check_alerts();
-        const bool reminder = !display::screen_is_off() && display::frame_current();
+        const bool reminder = !display::screen_is_off() && display::frame_current() && banner.visible();
+        alarm.stop();                                              // the banner would take the keys below
+        sync_banner();
         set([speak](Settings &s) { s.speak_replies = speak; });
 
         open_menu();
@@ -1813,14 +1864,14 @@ void App::shots_dark_settings(Shots &shots) {
         muted = true;
         store.add_timer("Tea", 1, time(nullptr) - 5);
         update_timers(sys::now_ms());
-        const bool alarm_first_frame = !display::screen_is_off() && alarm.ringing() && banner.visible() && display::frame_current();
+        const bool alarm_first_frame = !display::screen_is_off() && alarm.showing() && banner.visible() && display::frame_current();
         press(Key::Char, "a", {1, 0});
-        bool silenced = !alarm.ringing() && menu.open();
+        bool silenced = !alarm.showing() && menu.open();
         store.add_timer("Kettle", 1, time(nullptr) - 5);
         update_timers(sys::now_ms());
-        const bool rang_again = alarm.ringing();
+        const bool rang_again = alarm.showing();
         press(Key::None, "", {1});                                   // fn tapped on its own: "any key" too
-        silenced = silenced && rang_again && !alarm.ringing() && menu.open();
+        silenced = silenced && rang_again && !alarm.showing() && menu.open();
         muted = false;
         menu.close();
         set([minutes](Settings &s) { s.screen_off_min = minutes; });

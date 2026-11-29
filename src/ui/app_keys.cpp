@@ -1,5 +1,5 @@
-// The app's keys: what each does on the chat screen, while typing or listening, in settings, over an
-// alarm or the breathing exercise. Which key means what on the chat screen is keyguide::chat_key's.
+// The app's keys: what each does on the chat screen, while typing or listening, in settings, over the
+// alarm's banner or the breathing exercise. Which key means what on the chat screen is keyguide::chat_key's.
 #include "ui/app_impl.h"
 
 #include <algorithm>
@@ -40,7 +40,7 @@ void App::save_conversation() {
 // DIAGNOSTICS (temporary): one SPACE opens settings once the time for a second has passed,
 // unless something else has taken the screen meanwhile.
 bool App::settings_may_open() {
-    return !menu.open() && !recorder.active() && !chat.typing() && !breath.active() && !alarm.ringing();
+    return !menu.open() && !recorder.active() && !chat.typing() && !breath.active() && !alarm.showing();
 }
 void App::settle_keys(unsigned long now) {
     if (space_tap.single_due(now) && settings_may_open()) open_menu();
@@ -157,7 +157,7 @@ void App::change_station(int step) {
 }
 
 // A key goes to the first of these that takes it: a dark screen (woken), the press already spent on
-// waking it or on an alarm, a ringing alarm, the fn layer's controls, the breathing exercise, ESC,
+// waking it or on the alarm's banner, the banner, the fn layer's controls, the breathing exercise, ESC,
 // settings, TAB, typing, and last the chat screen's own keys.
 void App::handle_key(const KeyEvent &ev) {
     const unsigned long now = sys::now_ms();
@@ -175,7 +175,7 @@ void App::handle_key(const KeyEvent &ev) {
         open_menu();
     if (spent(ev) || alarm_key(ev)) return;
     // A modifier tapped on its own, or a key the app has no use for: it has woken the screen or
-    // kept it lit, and stopped an alarm ("any key"), above. Nothing more.
+    // kept it lit, and answered the banner ("any key"), above. Nothing more.
     if (ev.key == Key::None) return;
 
     if (control_key(ev) || breath_key(ev)) return;
@@ -187,7 +187,7 @@ void App::handle_key(const KeyEvent &ev) {
     chat_screen_key(ev, now);
 }
 
-// The repeats and the release of the press that woke the screen or silenced an alarm: they do nothing.
+// The repeats and the release of the press that woke the screen or answered the banner: they do nothing.
 // A new press ends that.
 bool App::spent(const KeyEvent &ev) {
     if (ev.state == 1) {
@@ -199,13 +199,16 @@ bool App::spent(const KeyEvent &ev) {
     return true;
 }
 
-// A ringing alarm takes the next key press, whatever the key and whatever is on screen (the
-// chat, a menu, the breathing exercise), and the press goes no further. TAB also starts
-// listening, so that "give it five more minutes" is one press away.
+// The alarm's banner takes the next key press, whatever the key and whatever is on screen (the
+// chat, a menu, the breathing exercise), and the press goes no further: the snooze key puts the
+// reminders on it off for ten minutes, any other key is done with it (an alarm silenced). TAB also
+// starts listening, so that "give it five more minutes" is one press away.
 bool App::alarm_key(const KeyEvent &ev) {
-    if (ev.state != 1 || !alarm.ringing()) return false;
+    if (ev.state != 1 || !alarm.showing()) return false;
     const bool tab = ev.key == Key::Tab;
-    alarm.key(tab);
+    const time_t now = time(nullptr);
+    if (alarm.key(tab, keyguide::is_snooze_key(ev), now) == timers::Alarm::Key::Snooze)
+        chat.add_note("Snoozed until " + util::format_time(now + timers::kSnoozeSeconds, "%H:%M") + ".", theme::kDim);
     sync_banner();
     spent_key = ev.key;
     spent_text = ev.text;

@@ -253,6 +253,7 @@ std::string base64(const std::string &data) {
 namespace {
 std::mutex g_tz_mtx;
 std::string g_app_tz;  // "" = system
+std::atomic<int> g_tz_changes{0};
 
 struct TzScope {  // temporarily switch TZ; callers hold g_tz_mtx
     explicit TzScope(const std::string &iana) {
@@ -268,10 +269,14 @@ struct TzScope {  // temporarily switch TZ; callers hold g_tz_mtx
 
 void apply_timezone(const std::string &iana) {
     std::lock_guard<std::mutex> lk(g_tz_mtx);
+    const std::string was = g_app_tz;
     g_app_tz = timezone_exists(iana) ? iana : "";
     if (g_app_tz.empty()) unsetenv("TZ"); else setenv("TZ", (":" + g_app_tz).c_str(), 1);
     tzset();
+    if (g_app_tz != was) ++g_tz_changes;
 }
+
+int timezone_changes() { return g_tz_changes; }
 
 std::string system_timezone() {
     char buf[256];
@@ -346,17 +351,29 @@ bool parse_local(const std::string &text, time_t &out) {
 
 LocalTime local_fields(time_t t) {
     LocalTime f;
-    sscanf(format_time(t, "%Y %m %d %H %M").c_str(), "%d %d %d %d %d", &f.year, &f.month, &f.day, &f.hour, &f.minute);
+    sscanf(format_time(t, "%Y %m %d %H %M %w").c_str(), "%d %d %d %d %d %d", &f.year, &f.month, &f.day, &f.hour, &f.minute, &f.weekday);
     return f;
 }
 
+// An hour the clocks go back over happens twice. mktime, left to choose (tm_isdst -1), takes the one its
+// previous call's season suggests, so the same clock time came out an hour apart from one call to the
+// next, and a daily reminder at 01:30 rang twice that night. The earlier of the two is always taken.
 time_t make_local(int year, int month, int day, int hour, int minute) {
     std::lock_guard<std::mutex> lk(g_tz_mtx);
-    struct tm tmv;
-    memset(&tmv, 0, sizeof(tmv));
-    tmv.tm_year = year - 1900; tmv.tm_mon = month - 1; tmv.tm_mday = day;
-    tmv.tm_hour = hour; tmv.tm_min = minute; tmv.tm_isdst = -1;
-    return mktime(&tmv);
+    auto make = [&](int isdst, struct tm &out) {
+        memset(&out, 0, sizeof(out));
+        out.tm_year = year - 1900; out.tm_mon = month - 1; out.tm_mday = day;
+        out.tm_hour = hour; out.tm_min = minute; out.tm_isdst = isdst;
+        return mktime(&out);
+    };
+    struct tm chosen, other;
+    time_t t = make(-1, chosen);
+    for (const int isdst : {0, 1}) {   // the other reading of the same clock time, if there is one
+        const time_t u = make(isdst, other);
+        if (u != -1 && u < t && other.tm_mday == chosen.tm_mday && other.tm_hour == chosen.tm_hour && other.tm_min == chosen.tm_min)
+            t = u;
+    }
+    return t;
 }
 
 time_t start_of_day(time_t t) {

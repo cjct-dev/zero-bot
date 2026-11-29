@@ -190,7 +190,7 @@ void App::welcome() {
 
 // ------------------------------------------------------------ recording
 void App::start_recording() {
-    if (alarm.ringing()) { alarm.stop(); sync_banner(); }   // an alarm never rings into the microphone
+    if (alarm.showing()) { alarm.stop(); sync_banner(); }   // an alarm never rings into the microphone
     if (chat.typing()) chat.typing_end();
     Agent::get().interrupt_speech();
     audio::Music::get().hold(audio::Music::kMic, true);

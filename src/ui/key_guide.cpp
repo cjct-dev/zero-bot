@@ -27,7 +27,8 @@ const std::vector<Section> &sections(bool in_setup_guide) {
           {"fn+U  fn+I", "screen dimmer, brighter"},
           {"fn+Q", "pause or resume music, radio"},
           {"fn+W  fn+E", "previous, next track or station"},
-          {"any key", "silence a timer's alarm"},
+          {"any key", "silence an alarm, end a reminder"},
+          {"Z", "snooze a reminder for 10 minutes"},
           {"any key", "turn the screen back on"}}},
         {"In settings",
          {{"F  X", "move up, down"},
@@ -49,6 +50,8 @@ bool is_guide_key(const KeyEvent &ev) {
 }
 
 bool is_settings_key(const KeyEvent &ev) { return ev.state == 1 && ev.key == Key::Char && ev.text == " "; }
+
+bool is_snooze_key(const KeyEvent &ev) { return ev.state == 1 && ev.key == Key::Char && (ev.text == "z" || ev.text == "Z"); }
 
 // DIAGNOSTICS (temporary): see key_guide.h.
 bool DoubleTap::press(unsigned long now) {
@@ -92,6 +95,7 @@ ChatKey chat_key(const KeyEvent &ev) {
             if (ev.text == "a" || ev.text == "A") return press ? ChatKey::Mute : ChatKey::None;
             if (ev.text == "s" || ev.text == "S") return ChatKey::VolumeDown;
             if (ev.text == "d" || ev.text == "D") return ChatKey::VolumeUp;
+            // Z is free here: over a reminder's banner it is Snooze (is_snooze_key), which comes first.
             if (is_settings_key(ev)) return ChatKey::Settings;
             if (is_guide_key(ev)) return ChatKey::Guide;
             return press ? ChatKey::TypeHint : ChatKey::None;

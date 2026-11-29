@@ -31,6 +31,7 @@ ChatKey chat_key(const KeyEvent &ev);
 
 bool is_guide_key(const KeyEvent &ev);      // H or ?, pressed (in settings too, outside a text field)
 bool is_settings_key(const KeyEvent &ev);   // SPACE, pressed: opens settings, and closes them again
+bool is_snooze_key(const KeyEvent &ev);     // Z, pressed: over the alarm's banner, snoozes the reminders on it
 
 // DIAGNOSTICS (temporary, ZB-051; see core/activity.h): on the chat screen SPACE once opens
 // settings and SPACE twice saves the conversation. The single press is acted on once the window

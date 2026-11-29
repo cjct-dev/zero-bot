@@ -79,7 +79,7 @@ std::string check_args(const json &props, json &args, std::vector<std::string> &
     return "";
 }
 
-// "(this tool has no argument called 'minutes'; its arguments are text, in_minutes, at)", for an
+// "(this tool has no argument called 'minute'; its arguments are action, all, label, minutes, seconds)", for an
 // error that may come from a misnamed argument.
 std::string unknown_note(const json &props, const std::vector<std::string> &unknown) {
     if (unknown.empty()) return "";

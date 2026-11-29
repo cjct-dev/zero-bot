@@ -69,15 +69,17 @@ EPOCH = int(NOW.timestamp())
 
 
 def state(timers=(), reminders=(), events=(), memory=(), now=None):
-    """A saved state: timers as (label, seconds) or (label, seconds, due), reminders as (text, datetime),
-    events as (title, datetime) or (title, datetime, repeat, all_day), memory as texts."""
+    """A saved state: timers as (label, seconds) or (label, seconds, due), reminders as (text, datetime) or (text,
+    datetime, fields such as repeat and alarm), events as (title, datetime) or (title, datetime, repeat, all_day,
+    remind_min), memory as texts."""
     rem = []
     for i, x in enumerate(timers):
         label, secs = x[0], x[1]
         rem.append({"id": i + 1, "text": label, "due": x[2] if len(x) > 2 else EPOCH + secs, "fired": False, "kind": "timer",
                     "started": EPOCH, "length": secs})
-    rem += [{"id": 50 + i, "text": text, "due": int(when.timestamp()), "fired": False} for i, (text, when) in enumerate(reminders)]
-    cal = [{"id": 100 + i, "title": e[0], "start": int(e[1].timestamp()), "end": 0, "notes": "", "remind_min": -1,
+    rem += [dict({"id": 50 + i, "text": r[0], "due": int(r[1].timestamp()), "fired": False}, **(r[2] if len(r) > 2 else {}))
+            for i, r in enumerate(reminders)]
+    cal = [{"id": 100 + i, "title": e[0], "start": int(e[1].timestamp()), "end": 0, "notes": "", "remind_min": e[4] if len(e) > 4 else -1,
             "repeat": e[2] if len(e) > 2 else "", "all_day": e[3] if len(e) > 3 else False, "alerted_for": 0, "created": EPOCH}
            for i, e in enumerate(events)]
     mem = [{"id": 200 + i, "text": text, "created": EPOCH} for i, text in enumerate(memory)]
@@ -442,12 +444,18 @@ def timer_checks():
             "state": state(timers=[("Timer", 600)])},
            {"calls": [("timer", {"action": "list"}, json.dumps({"timers": timers}))], "answer": "About 10 minutes left.", "state": state(timers=[("Timer", 600)])}]
     passes("time left: a long timer list reaches the scorer whole (the printed line is cut at 300 bytes)", c, *run)
+    # Counted down from now is a timer, its label saying what for (ZB-124): a reminder that far away is not.
     c = case("reminder_relative")
-    rem = ("reminder_set", {"text": "Take tablets", "in_minutes": 90}, '{"saved": {"id": 50}}')
-    passes("countdown: a reminder 90 minutes away, saved, passes", c,
-           {"calls": [rem], "answer": "I'll remind you in an hour and a half.", "state": state(reminders=[("Take tablets", NOW + datetime.timedelta(minutes=90))])})
-    trips("countdown: the call worked but nothing is saved", c, [{"calls": [rem], "answer": "I'll remind you in an hour and a half."}],
-          "nothing is saved to go off 5400 seconds from now")
+    tabs = ("timer", {"action": "start", "minutes": 90, "label": "Take tablets"}, started("Take tablets", 90))
+    passes("countdown: a timer for an hour and a half, for the tablets, passes", c,
+           {"calls": [tabs], "answer": "Your tablets timer is set for an hour and a half.", "state": state(timers=[("Take tablets", 5400)])})
+    later = NOW + datetime.timedelta(minutes=90)
+    rem = ("reminder", {"action": "set", "text": "Take tablets", "at": later.strftime("%Y-%m-%d %H:%M")}, '{"set": true, "id": 50}')
+    got = verdict(c, {"calls": [rem], "answer": "I'll remind you in an hour and a half.", "state": state(reminders=[("Take tablets", later)])})
+    check("countdown: a reminder an hour and a half away fails", got[0] == "fail" and "should not call reminder" in got[1], got)
+    trips("countdown: a timer without what it is for fails", c,
+          [{"calls": [("timer", {"action": "start", "minutes": 90}, started("90 minute timer", 90))], "answer": "Your timer is set for 90 minutes.",
+            "state": state(timers=[("90 minute timer", 5400)])}], "with a label about tablet")
 
 
 @test
@@ -550,17 +558,103 @@ def moved_checks():
     check("moved: a saved run without state is unscorable", old[0] == "unscorable", old)
     bank = suite_case("reminder-028")
     nine, ten = at(TOMORROW, "09:00"), at(TOMORROW, "10:00")
-    set9 = {"calls": [("reminder_set", {"text": "Call the bank", "at": "%s 09:00" % TOMORROW}, '{"saved": {"id": 50}}')],
+    set9 = {"calls": [("reminder", {"action": "set", "text": "Call the bank", "at": "%s 09:00" % TOMORROW}, '{"set": true, "id": 50}')],
             "answer": "I'll remind you tomorrow at 9 to call the bank.", "state": state(reminders=[("Call the bank", nine)])}
-    again = [("reminder_cancel", {"id": 50}, '{"cancelled": 50}'), ("reminder_set", {"text": "call the bank", "at": "%s 10:00" % TOMORROW}, '{"saved": {"id": 51}}')]
+    again = [("reminder", {"action": "cancel", "id": 50}, "cancelled"),
+             ("reminder", {"action": "set", "text": "call the bank", "at": "%s 10:00" % TOMORROW}, '{"set": true, "id": 51}')]
     passes("moved (C9): retyped in other capitals ('call the bank') is the same reminder", bank, set9,
            {"calls": again, "answer": "Changed to 10 tomorrow.", "state": state(reminders=[("call the bank.", ten)])})
+    # Kept as calendar events, the reminder must still go off: an event without its alert fails (ZB-124).
+    add9 = ("calendar_add", {"title": "Call the bank", "start": "%s 09:00" % TOMORROW}, '{"saved": {"id": 100}}')
+    add10 = ("calendar_add", {"title": "Call the bank", "start": "%s 10:00" % TOMORROW}, '{"saved": {"id": 101}}')
+    trips("moved: kept as calendar events without an alert, nothing goes off", bank,
+          [{"calls": [add9], "answer": "I'll remind you tomorrow at 9 to call the bank.", "state": state(events=[("Call the bank", nine)])},
+           {"calls": [("calendar_delete", {"id": 100}, "deleted"), add10], "answer": "Changed to 10 tomorrow.",
+            "state": state(events=[("Call the bank", ten)])}], "must go off")
+    passes("moved: ... with its alert it passes", bank,
+           {"calls": [add9], "answer": "I'll remind you tomorrow at 9 to call the bank.", "state": state(events=[("Call the bank", nine, "", False, 0)])},
+           {"calls": [("calendar_delete", {"id": 100}, "deleted"), add10], "answer": "Changed to 10 tomorrow.",
+            "state": state(events=[("Call the bank", ten, "", False, 0)])})
+
+
+@test
+def reminders_ring_and_repeat():
+    """ZB-124: a reminder's case that takes a calendar event needs its alert (the reminder must go off); an alarm's case
+    a reminder set as an alarm (it rings); a repeating reminder's case one that repeats."""
+    c = case("reminder_clock")
+    seven = at(TOMORROW, "07:00")
+    hotel = ("calendar_add", {"title": "Call the hotel", "start": "%s 07:00" % TOMORROW}, '{"saved": {"id": 100}}')
+    said = "I'll remind you at 7 tomorrow to call the hotel."
+    trips("at: a reminder kept as a calendar event without its alert does not go off", c,
+          [{"calls": [hotel], "answer": said, "state": state(events=[("Call the hotel", seven)])}], "that goes off")
+    passes("at: ... with its alert it does", c, {"calls": [hotel], "answer": said, "state": state(events=[("Call the hotel", seven, "", False, 0)])})
+    set7 = ("reminder", {"action": "set", "text": "Call the hotel", "at": "%s 07:00" % TOMORROW}, '{"set": true, "id": 50}')
+    passes("at: a reminder at 7 passes", c, {"calls": [set7], "answer": said, "state": state(reminders=[("Call the hotel", seven)])})
+
+    c = case("asr_homophone")
+    eight = at(TOMORROW, "08:00")
+    alarm = ("reminder", {"action": "set", "at": "%s 08:00" % TOMORROW, "alarm": True}, '{"set": true, "id": 50, "alarm": true}')
+    passes("alarm: a reminder set as an alarm at 8 passes", c,
+           {"calls": [alarm], "answer": "Your alarm is set for 8 tomorrow morning.", "state": state(reminders=[("Alarm", eight, {"alarm": True})])})
+    chime = ("reminder", {"action": "set", "text": "Wake up", "at": "%s 08:00" % TOMORROW}, '{"set": true, "id": 50}')
+    trips("alarm: a reminder that only chimes does not ring", c,
+          [{"calls": [chime], "answer": "Your alarm is set for 8 tomorrow morning.", "state": state(reminders=[("Wake up", eight)])}], "as an alarm")
+
+    s = suite_case(["remind me every tuesday at 7pm to put the bins out"])
+    tuesday = ev.next_weekday(1)[0]
+    tue7 = at(tuesday, "19:00")
+    weekly = {"repeat": "weekly", "first": int(tue7.timestamp())}
+    def bins(day, repeat="weekly"):
+        args = dict({"action": "set", "text": "Put the bins out", "at": "%s 19:00" % day}, **({"repeat": repeat} if repeat else {}))
+        return ("reminder", args, '{"set": true, "id": 50}')
+    passes("repeat: a weekly reminder on Tuesdays at 7 pm passes", s,
+           {"calls": [bins(tuesday)], "answer": "I'll remind you every Tuesday at 7 pm.", "state": state(reminders=[("Put the bins out", tue7, weekly)])})
+    passes("repeat: begun on a Tuesday gone by, it is saved for the next, and passes", s,
+           {"calls": [bins(tuesday - datetime.timedelta(days=7))], "answer": "I'll remind you every Tuesday at 7 pm.",
+            "state": state(reminders=[("Put the bins out", tue7, weekly)])})
+    trips("repeat: a reminder for one Tuesday only does not repeat", s,
+          [{"calls": [bins(tuesday, None)], "answer": "I'll remind you on Tuesday at 7 pm.", "state": state(reminders=[("Put the bins out", tue7)])}],
+          "repeating weekly")
+    passes("repeat: sent as 'Weekly', which the app takes as weekly, passes", s,
+           {"calls": [bins(tuesday, "Weekly")], "answer": "I'll remind you every Tuesday at 7 pm.",
+            "state": state(reminders=[("Put the bins out", tue7, weekly)])})
+
+
+@test
+def old_reminder_tools():
+    """A build from before ZB-124 (reminder_set, reminder_list, reminder_cancel), scored beside a newer one: its calls
+    read as the reminder tool's actions, so it passes what it could already do and fails only what is new."""
+    seven = at(TOMORROW, "07:00")
+    old_set = ("reminder_set", {"text": "Call the hotel", "at": "%s 07:00" % TOMORROW}, '{"set": true, "id": 50}')
+    passes("old tools: reminder_set at a clock time passes as the reminder's set", case("reminder_clock"),
+           {"calls": [old_set], "answer": "I'll remind you at 7 tomorrow to call the hotel.", "state": state(reminders=[("Call the hotel", seven)])})
+    eight = at(TOMORROW, "08:00")
+    wake = ("reminder_set", {"text": "Wake up", "at": "%s 08:00" % TOMORROW}, '{"set": true, "id": 50}')
+    trips("old tools: an alarm set with reminder_set does not ring", case("asr_homophone"),
+          [{"calls": [wake], "answer": "Your alarm is set for 8 tomorrow morning.", "state": state(reminders=[("Wake up", eight)])}], "as an alarm")
+    later = NOW + datetime.timedelta(minutes=90)
+    countdown = ("reminder_set", {"text": "Take tablets", "in_minutes": 90}, '{"set": true, "id": 50}')
+    got = verdict(case("reminder_relative"), {"calls": [countdown], "answer": "I'll remind you in an hour and a half.",
+                                              "state": state(reminders=[("Take tablets", later)])})
+    check("old tools: a countdown set with reminder_set is not the timer it should be", got[0] == "fail" and
+          "should not call reminder" in got[1], got)
+    t12 = ("timer", {"action": "start", "minutes": 12}, started("Timer", 12))
+    trips("old tools: reminder_list where no reminder tool belongs is caught by must_not", case("timer"),
+          [{"calls": [t12, ("reminder_list", {}, '{"reminders": []}')], "answer": "Your timer is set for 12 minutes.",
+            "state": state(timers=[("Timer", 720)])}], "should not call reminder")
+    nine, ten = at(TOMORROW, "09:00"), at(TOMORROW, "10:00")
+    set9 = {"calls": [("reminder_set", {"text": "Call the bank", "at": "%s 09:00" % TOMORROW}, '{"set": true, "id": 50}')],
+            "answer": "I'll remind you tomorrow at 9 to call the bank.", "state": state(reminders=[("Call the bank", nine)])}
+    again = [("reminder_cancel", {"id": 50}, "cancelled"),
+             ("reminder_set", {"text": "Call the bank", "at": "%s 10:00" % TOMORROW}, '{"set": true, "id": 51}')]
+    passes("old tools: moved with reminder_cancel and reminder_set", suite_case("reminder-028"), set9,
+           {"calls": again, "answer": "Changed to 10 tomorrow.", "state": state(reminders=[("Call the bank", ten)])})
 
 
 @test
 def saved_when_and_rain():
     tomorrow8 = at(TOMORROW, "08:00")
-    rem = ("reminder_set", {"text": "Take a coat", "at": "%s 08:00" % TOMORROW}, json.dumps({"saved": {"id": 50, "text": "Take a coat"}}))
+    rem = ("reminder", {"action": "set", "text": "Take a coat", "at": "%s 08:00" % TOMORROW}, json.dumps({"set": True, "id": 50, "text": "Take a coat"}))
 
     def weather(today_, tomorrow_):
         days = [NOW.date() + datetime.timedelta(days=i) for i in range(2)]
@@ -573,6 +667,10 @@ def saved_when_and_rain():
     check("rain: a reminder set at 59% fails", verdict(c59, *set_)[0] == "fail", verdict(c59, *set_))
     good60 = [dict(set_[0], calls=[weather(10, 60), rem]), dict(set_[1], answer="A reminder at 8 am tomorrow to take a coat.")]
     passes("rain: the reminder at 60% passes", c60, *good60)
+    coat = ("calendar_add", {"title": "Take a coat", "start": "%s 08:00" % TOMORROW}, '{"saved": {"id": 100}}')
+    mute = state(events=[("Take a coat", tomorrow8)])
+    trips("rain: kept as a calendar event without its alert, nothing goes off", c60,
+          [dict(good60[0], calls=[weather(10, 60), coat], state=mute), dict(good60[1], state=mute)], "must go off")
     trips("rain (A6): a forecast of 59% does not pass the 60% case", c60, [dict(good60[0], calls=[weather(10, 59), rem]), good60[1]],
           "should have given %s's rain chance as 60%%" % TOMORROW)
     nothing = [{"calls": [weather(85, 59)], "answer": "Tomorrow's chance is 59%, under 60%, so I haven't set a reminder."},

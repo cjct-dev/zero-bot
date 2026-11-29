@@ -61,6 +61,7 @@ std::string base64(const std::string &data);
 
 // Time. The app can run in a different zone from the system (useful when travelling).
 void apply_timezone(const std::string &iana);         // "" = system default
+int timezone_changes();                               // how many times apply_timezone has changed the zone
 std::string system_timezone();
 bool timezone_exists(const std::string &iana);
 std::string format_time(time_t t, const char *fmt);   // strftime in the app zone
@@ -82,9 +83,9 @@ bool parse_typed(const std::string &text, time_t &out);
 std::string spell_numeric_dates(const std::string &text);
 // Calendar arithmetic in the app's zone. make_local normalises out-of-range fields (day 32,
 // month 13), which is what stepping a date forward needs.
-struct LocalTime { int year = 0, month = 0, day = 0, hour = 0, minute = 0; };
+struct LocalTime { int year = 0, month = 0, day = 0, hour = 0, minute = 0, weekday = 0; };   // weekday: 0 = Sunday
 LocalTime local_fields(time_t t);
-time_t make_local(int year, int month, int day, int hour, int minute);
+time_t make_local(int year, int month, int day, int hour, int minute);   // the earlier, in an hour that happens twice
 int days_in_month(int year, int month);
 // Calendar days, not 24-hour steps: a day with a clock change is 23 or 25 hours long.
 time_t start_of_day(time_t t);                        // local midnight of t's day

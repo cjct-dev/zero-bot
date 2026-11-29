@@ -64,8 +64,10 @@ src/agent/          the request loop (agent: Agent::Turn and its steps), what th
                     same whatever the service; the ten-minute cache; how each service stands, for the
                     settings page), usage.{h,cpp} (the allowance file: searches counted per service and
                     per day, what each service said is left, spent allowances, the daily cap)
-src/core/           settings, calendar/reminder/timer/memory store, timers (the timer tool, which
-                    timer words mean, the alarm's logic), music library, radio (the user's station
+src/core/           settings, calendar/reminder/timer/memory store (next_occurrence: an event's or a
+                    repeating reminder's next time), timers (the timer tool, which timer words mean, the
+                    alarm's logic: the banner timers and reminders share, the ring, Done and Snooze), music
+                    library, radio (the user's station
                     file, the radio tool, the check of a stream), breathing timing, the scenes'
                     dusk and night (dusk: sunrise and sunset, the zone tables' coordinates, where
                     the sun is reckoned for, now_light for the scenes), phone tethering, what an
@@ -168,7 +170,9 @@ threads may read it.
 State on disk (all under the user's home, mode 0600 where they hold secrets):
 `~/.config/zero-bot/settings.json`, `~/.config/zero-bot/radio.json` (the user's own stations,
 written by hand; the app ships none and never writes it), and in `~/.local/share/zero-bot/`: `calendar.json`,
-`reminders.json` (running timers too, as records with `"kind": "timer"`), `memory.json`,
+`reminders.json` (running timers too, as records with `"kind": "timer"`; a repeating reminder has `repeat` and
+`first`, the clock time it was set for, so that it keeps that time when the zone changes; an alarm `"alarm":
+true`), `memory.json`,
 `ir_learned.json`, `music_index.json`, `smarthome.json`, `search_usage.json` (web search's counts and
 allowances: no query, no key), and `conversations/` (saved with SPACE
 twice; diagnostic, temporary, see section 7).
@@ -325,8 +329,8 @@ Things in that loop that exist for a reason; do not remove them without re-runni
   kind and never the number (`tools::sensitive_number`, `src/agent/tools/sensitive.h`, which says what
   counts and why phone, order and IMEI numbers, years, dates, ISBNs, prices and postcodes do not).
 - **Context notes** (`Agent::add_context`): something the user saw or heard without the model
-  taking part (a timer's alarm) rides along with their next message, within ten minutes, so
-  that "give it five more minutes" means something to the model.
+  taking part (a timer's alarm, a reminder that went off) rides along with their next message,
+  within ten minutes, so that "give it five more minutes" means something to the model.
 - **Failed tool calls** (tested by `tests/sim/selfheal_chat_e2e.py`):
   - *What the model is told.* `tools::run` checks each argument against the tool's own schema
     before the tool runs: a wrong type names the argument, what it must be and what was sent;
@@ -670,10 +674,17 @@ key, real audio), say so plainly rather than implying it was.
   November six times in six while the confirmation said Tuesday. The calendar and reminder tools
   refuse a call whose `say` names one weekday the date is not (`weekday_slip`), naming the nearest
   date that is; the model corrects it at once. Check what a confirmation claims against what is saved.
-  Likewise a cancel or delete whose `say` claims something new: "actually make it 10" got
-  reminder_cancel alone, saying "I'll remind you at 10 instead", three runs in three (suite case
+  Likewise a cancel or delete whose `say` claims something new: "actually make it 10" got the
+  reminder's cancel alone, saying "I'll remind you at 10 instead", three runs in three (suite case
   reminder-028), and nothing was set. Such a call is refused (`claims_new`) unless something was set
   or changed earlier in the request (`Context::worked`).
+- A tool's schema must not offer what its description sends elsewhere, and a case that accepts two
+  tools hides that they behave differently. reminder_set's description sent countdowns to the timer
+  while its schema took `in_minutes`: "in 15 minutes remind me to take the washing out" went to it 9
+  runs in 15 (one chime) and to the timer the rest (an alarm that rings until a key), and every case
+  took either. The reminder takes clock times only, a countdown is a timer named for what it is for,
+  and the cases require what each request means: an alarm rings, a reminder kept as a calendar event
+  has its alert (ZB-124).
 - Text that came from the network or a device (names, descriptions) is untrusted: strip
   control characters, cap the length, pass it as data.
 - Models send `1e300`, `"nan"` and numbers where text was meant. Converting a double that is not
@@ -688,6 +699,10 @@ key, real audio), say so plainly rather than implying it was.
   call: JSON from another machine (a device, a web service, the AI service, a tool call's arguments)
   is read with `util::parse_untrusted_json`, which refuses unread anything nested deeper than
   `util::kMaxJsonDepth` (32), and the caller treats that as an answer it cannot read (ZB-093).
+- In the hour the clocks go back over, `mktime` asked to choose (`tm_isdst` -1) takes the reading its
+  previous call's season suggests, so the same clock time came out an hour apart from one call to the
+  next: a daily reminder or event at 01:30 came round twice that night (review of ZB-124).
+  `util::make_local` always takes the earlier of the two.
 - `mktime` makes 31 February into 3 March without a word, and the zone database holds folders
   named like countries ("Australia") that the C library reads as UTC: `parse_local` and
   `timezone_exists` refuse both. Check that a date, time or zone exists before using it.
@@ -1084,7 +1099,7 @@ and give its arrangement a frame in `App::shots_cards`. `offered` and `spec` are
 as it starts in a spoken request (section 4); a quick one leaves it empty. Then one
 line, `X(<name>)`, in `ZB_TOOLS` in `src/agent/tools/registry.cpp`, where the order is the order the
 model reads them in; nothing else changes (CMake builds every file in the folder). A tool that
-creates or moves records (as reminder_set, calendar_add and timer's start do) goes in `claims_new`'s
+creates or moves records (as reminder's set, calendar_add and timer's start do) goes in `claims_new`'s
 list in `tools/say_checks.cpp`, so that a cancel after it in the same request may say "instead". If
 it needs the screen or hardware, add a callback to `tools::Context` and an event in `AgentEvents`,
 set in `Agent::Turn::run` and handled in `App::wire_agent` through `uiq::post`. Honour `dry_run()`.
@@ -1172,7 +1187,7 @@ in `art_test.cpp` (every row reaches the panel), and its frames go in the owner'
 go on a band of the art where nothing moves, next to what moves anyway: a label at the top that changed in the same
 50 ms as the waves at the foot would have the panel sent every row between them.
 
-**Something shown over every screen** (the timer's alarm banner, `AlarmView`): make it a child
+**Something shown over every screen** (the alarm's banner, `AlarmView`, for timers and reminders): make it a child
 of the screen, created after the other views, and `raise()` it again whenever another view
 brings itself forward (`BreathView::start` does). Not `lv_layer_top()`: `--shots` snapshots the
 screen only, so it would be missing from the screenshots.
@@ -1193,7 +1208,7 @@ text changed, so their value functions must be cheap: no file reads, no subproce
 come and go by themselves (a timer ends) also need `MenuPage::revision`, a number that changes
 with them: the page is rebuilt when it does.
 
-**A sound that repeats** (the timer's alarm): `audio::AlarmSound` gives each ring a player
+**A sound that repeats** (the alarm of a timer or of a reminder set as one): `audio::AlarmSound` gives each ring a player
 process and a thread of its own, so `start()` and `stop()` never wait on the UI thread, not even
 for a player that has hung (`Speaker::kill` ends it without waiting; its thread reaps it). It
 holds back while the assistant's voice is audible (`SpeechQueue::playing`, not `active`, which
