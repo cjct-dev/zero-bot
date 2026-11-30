@@ -24,6 +24,7 @@
     X(reminder)         \
     X(memory_save)      \
     X(memory_delete)    \
+    X(list)             \
     X(web_search)       \
     X(weather)          \
     X(convert_currency) \

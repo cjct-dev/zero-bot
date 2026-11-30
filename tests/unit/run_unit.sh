@@ -53,11 +53,11 @@ TIMERS="src/core/timers.cpp src/core/store.cpp src/platform/audio.cpp src/platfo
 # The radio needs these on top of the smart-home objects (for its name cleaning; net_status.cpp for the
 # tether) and audio.cpp.
 RADIO="src/core/radio.cpp src/core/tether.cpp"
-# The tools' foundations: the calculator, the check for card and ID numbers and the memory tools (with the store,
+# The tools' foundations: the calculator, the check for card and ID numbers, the memory and list tools (with the store,
 # the settings and say's checks), the result cards and the tool runner (tools_test.cpp gives it a stand-in registry),
 # with util.cpp, proc.cpp, sys.cpp and consent.cpp from above and common.cpp from SEARCH.
 TOOLS="src/agent/calc.cpp src/agent/tools/sensitive.cpp src/agent/tools/memory_save.cpp src/agent/tools/memory_delete.cpp
-       src/agent/tools/say_checks.cpp src/agent/card.cpp src/agent/tools/run.cpp"
+       src/agent/tools/list.cpp src/agent/tools/say_checks.cpp src/agent/card.cpp src/agent/tools/run.cpp"
 # DIAGNOSTICS (temporary): the activity log and saved conversations, with util.cpp from above.
 DIAG="src/core/activity.cpp src/core/settings.cpp"
 # What an older version left behind (core_test), with util.cpp and proc.cpp from above.
@@ -112,7 +112,7 @@ $WRAP $CXX -o "$OUT/tools_test" "$OUT/tests_unit_tools_test.o" "$(obj_of src/age
     "$(obj_of src/platform/proc.cpp)" "$(obj_of src/agent/tools/sensitive.cpp)" "$(obj_of src/agent/tools/common.cpp)" \
     "$(obj_of src/agent/card.cpp)" "$(obj_of src/agent/tools/run.cpp)" \
     "$(obj_of src/agent/consent.cpp)" "$(obj_of src/agent/tools/memory_save.cpp)" "$(obj_of src/agent/tools/memory_delete.cpp)" \
-    "$(obj_of src/agent/tools/say_checks.cpp)" "$(obj_of src/core/store.cpp)" "$(obj_of src/core/settings.cpp)" \
+    "$(obj_of src/agent/tools/list.cpp)" "$(obj_of src/agent/tools/say_checks.cpp)" "$(obj_of src/core/store.cpp)" "$(obj_of src/core/settings.cpp)" \
     "$(obj_of src/platform/sys.cpp)" -lpthread
 # The Fire TV driver's own tests; firetv_cli is what tests/sim/firetv_e2e.py drives against its mock.
 $WRAP $CXX -o "$OUT/firetv_test" "$OUT/tests_unit_firetv_test.o" $objs -lcurl -lcrypto -lpthread
@@ -198,7 +198,7 @@ echo "=== model choice"
 "$OUT/models_test" || failed=1
 echo "=== a streamed reply: lines and thinking markers"
 "$OUT/llm_stream_test" || failed=1
-echo "=== core: files saved at once, settings shared between threads, all-day alerts and clock changes, the store's lock, the main loop's sleep, an old drop-in, dates said, typed and repeated, breathing"
+echo "=== core: files saved at once, settings shared between threads, all-day alerts and clock changes, the store's lock, the lists' store, the main loop's sleep, an old drop-in, dates said, typed and repeated, breathing"
 "$OUT/core_test" "$state/core" || failed=1
 echo "=== dusk and night: sunrise and sunset, polar day and night, the zone tables, the home city's place"
 "$OUT/dusk_test" "$state/dusk" || failed=1
@@ -212,7 +212,7 @@ echo "=== diagnostics: saved conversations (temporary)"
 echo "=== radio"
 TMPDIR="$state" python3 -I tests/unit/radio_peer.py "$OUT/radio_test" || failed=1
 
-echo "=== tools: calculator, dates, time zones, helper programs, card and ID numbers, hidden characters, the user's yes, result cards"
+echo "=== tools: calculator, dates, time zones, helper programs, card and ID numbers, hidden characters, the user's yes, the list tool, result cards"
 TZ=UTC "$OUT/tools_test" "$state" || failed=1
 
 echo "=== timers"

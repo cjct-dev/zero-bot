@@ -205,5 +205,6 @@ json B(const std::string &desc) { return {{"type", "boolean"}, {"description", d
 json E(const std::string &desc, std::vector<std::string> values) {
     return {{"type", "string"}, {"description", desc}, {"enum", values}};
 }
+json A(const std::string &desc) { return {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", desc}}; }
 
 }  // namespace tools

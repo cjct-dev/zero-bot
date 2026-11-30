@@ -227,6 +227,11 @@ std::string outside_reason(const std::string &rule) {
            rule;
 }
 
+bool outside_in_view() {
+    std::lock_guard<std::mutex> lk(g_mtx);
+    return steered_by_outside() || g_spoken_in != g_conversation;
+}
+
 std::vector<std::string> words_of(const std::string &text) {
     // Splitting at more marks only gives more, smaller words: an answer is still a yes only when every one of them is
     // allowed.

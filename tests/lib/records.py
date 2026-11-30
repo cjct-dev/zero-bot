@@ -85,7 +85,7 @@ def turns_from_output(out, c, failed=None, elapsed=None):
     return _stop(turns, expected, stopped, failed, elapsed)
 
 RECORDS_VERSION = 2
-STORES = ("reminders", "calendar", "memory", "home")
+STORES = ("reminders", "calendar", "memory", "lists", "home")
 
 def turns_from_records(text, c, process):
     """(turns, reasons): the turns of a case from the cli's records file (ZB_EVAL_RECORDS: one JSON object a

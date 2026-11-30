@@ -167,6 +167,7 @@ def k_moved(s):
 def k_events_alert(s): return ev.chk_events_alert
 def k_memory(s): return ev.chk_memory(s["has"], s.get("lacks", ()))
 def k_memory_lacks(s): return ev.chk_memory_lacks(*s["re"])
+def k_list(s): return ev.chk_list(s.get("name"), s.get("has") or (), s.get("lacks") or ())
 
 
 def k_events_saved(s):
@@ -483,6 +484,7 @@ SPEC = {"answer": {"re": "re", "what": "str?"}, "not_answer": {"re": "re", "what
         "cancelled": {"want": "str", "keep": "str"}, "timer_becomes": {"added": "num", "seconds": "num"},
         "timers_saved": {"lengths": "list"}, "moved": {"first": "list", "then": "list", "what": "str", "title": "str?"},
         "memory": {"has": "re", "lacks": "re-list?"}, "memory_lacks": {"re": "re-list"}, "events_saved": {"n": "int"},
+        "list": {"name": "str?", "has": "re-list?", "lacks": "re-list?"},
         "at": {"day": "str", "times": "list", "tools": "str", "weekly": "bool?", "repeat": "str?", "alarm": "bool?"},
         "yearly": {"md": "str", "year": "int?"},
         "number": {"values": "list", "tol": "num"}, "days_until": {"md": "str", "slack": "int?"}, "weeks_until": {"md": "str"},
@@ -533,7 +535,8 @@ def check_fields(s):
 def dry_run_check(f, turns):
     """Runs a compiled check on a turn that has nothing in it, to find one that cannot run at all (a field it
     reads that its case lacks): an exception other than Unscorable is a problem."""
-    blank = blank_turn(state={"now": int(ev.today().timestamp()), "reminders": [], "calendar": [], "memory": [], "home": []})
+    blank = blank_turn(state={"now": int(ev.today().timestamp()), "reminders": [], "calendar": [], "memory": [], "lists": [],
+                              "home": []})
     try: f([dict(blank) for _ in range(max(1, turns))] if getattr(f, "whole", False) else dict(blank))
     except ev.Unscorable: pass
     except Exception as e:   # noqa: BLE001

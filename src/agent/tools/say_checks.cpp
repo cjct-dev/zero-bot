@@ -70,8 +70,9 @@ std::string weekday_slip(const json &a, Context &ctx, time_t when, const char *f
 // `fix` what to do). The claim stands when something was set or changed earlier in this request
 // (the new reminder first, then the old one cancelled). Only English, only words that say something
 // new was set or moved, and not in a question ("Shall I set a new one for 10?"): "Cancelled your
-// 9 o'clock reminder" and "It is now cancelled" pass.
-std::string claims_new(const json &a, Context &ctx, const std::string &done, const std::string &fix) {
+// 9 o'clock reminder" and "It is now cancelled" pass. `more` holds a tool's own words: a list's remove took an old
+// note off alone, with say "Corrected, your locker is number 24." (ZB-124's live runs), and put nothing on.
+std::string claims_new(const json &a, Context &ctx, const std::string &done, const std::string &fix, const std::regex *more) {
     if (!controls::on(controls::CancelClaims)) return "";
     static const char *const makers[] = {"reminder:set", "calendar_add", "calendar_update", "timer:start", "timer:add_time", "memory_save"};
     for (const std::string &w : ctx.worked)
@@ -81,7 +82,8 @@ std::string claims_new(const json &a, Context &ctx, const std::string &done, con
         "(to|for|back|forward)|now (at|for|due|set (for|to|at))|new (time|date|reminder|event|timer|one) (at|for|on|is)|"
         "(i've|i have|i'll|i will) (set|added|made|booked|scheduled|moved)|(i'll|i will) remind you|you'll be reminded|"
         "you will be reminded)\\b");
-    const std::string m = claimed(plain_say(a), claim);
+    std::string m = claimed(plain_say(a), claim);
+    if (m.empty() && more) m = claimed(plain_say(a), *more);
     if (m.empty()) return "";
     ctx.say_refused = true;
     return done + ", but say claims more (\"" + m + "\"), so nothing was done. " + fix;

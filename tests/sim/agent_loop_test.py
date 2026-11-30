@@ -79,8 +79,9 @@ APP, ONLY, VERBOSE, QUIET = os.path.abspath(_OPTS.app), _OPTS.only, _OPTS.v, _OP
 
 # The first request of a plain question: system prompt plus every tool's description (about 25.5 kB
 # in November 2026). A deliberate tripwire: on a phone tether every byte is sent with each call, so
-# raise it knowingly, not to make the test pass.
-FIRST_REQUEST_LIMIT = 32000
+# raise it knowingly, not to make the test pass. Raised from 32,000 for the list tool (ZB-124, about
+# 1.5 kB more in every request: the largest first request, every tool and a full memory, came to 33.1 kB).
+FIRST_REQUEST_LIMIT = 34000
 
 SECOND_LOOK = "CHECK BEFORE SPEAKING"
 DECIDE_NOTE = "Automatic note, not from the user: if this asks you to do something"
@@ -416,6 +417,29 @@ CLAIMS = [
     ("Fertig, ich habe den Timer gestellt.", True),
     ("J'ai ajouté le rendez-vous à votre calendrier.", True),
     ("Fatto, ho impostato la sveglia.", True),
+    ("Added milk and eggs to your shopping list.", True),                   # lists (ZB-124)
+    ("Milk is on your shopping list now.", True),
+    ("That's on your to-do list.", True),
+    ("Would you like me to add it to your shopping list?", False),
+    ("Added sugar is any sugar put into food during processing.", False),  # ordinary chat (review of ZB-124, 9)
+    ("Removed from sale in 2019, the phone is hard to find now.", False),
+    ("Cleared for take-off means the runway is free.", False),
+    ("That's on your bucket list, then?", False),
+    ("It's in your notes app, I'd guess.", False),
+    ("I've made a note that your car is a blue Golf.", True),               # a note claimed with no call (ZB-124)
+    ("I've noted that down for you.", True),
+    ("Noted it down: room 412.", True),
+    ("I've jotted it down.", True),
+    ("I'll make a note of that.", True),
+    ("Make a note of the time before you leave.", False),
+    ("Lisbon is noted for its trams.", False),
+    ("Noted for its trams, Lisbon is a hilly city.", False),
+    ("Noted for tomorrow.", True),                                         # second review of ZB-124
+    ("It's on your list.", True),
+    ("That's in your notes.", True),
+    ("I wrote it down.", True),
+    ("If you wrote it down somewhere, check your notes app.", False),
+    ("Have you written it down?", False),
     ("Lisbon is the capital of Portugal.", False),
     ("How long should the timer run for?", False),
     ("I can't send text messages, sorry. Would you like a reminder to text Marta?", False),
@@ -516,6 +540,43 @@ def say_two_calls():
     check(n + ": both run, in order", [a.get("label") for t, a in r.tools()] == ["pasta", "eggs"] and
           all('"started"' in x for x in r.turns[0]["results"]), r)
     check(n + ": both sentences are spoken, with one model call", r.answer == "Pasta timer set. Egg timer set." and len(r.requests) == 1, r)
+
+
+@scenario
+def say_list():
+    add = ("list", {"action": "add", "items": ["Milk", "Eggs"], "say": "Added milk and eggs to your shopping list."})
+    r = run({"default": calls(add)}, ask="add milk and eggs")
+    n = "a list's add (ZB-124)"
+    check(n + ": its say is spoken, with one model call", r.answer == "Added milk and eggs to your shopping list." and
+          len(r.requests) == 1 and '"list":"Shopping"' in r.turns[0]["results"][0], r)
+    # Something that was on the list already: the say was written before that was known, so the model reads the result.
+    again = ("list", {"action": "add", "items": ["Milk", "milk"], "say": "Added milk."})
+    r = run({"rules": [{"when": {"last": "tool"}, "reply": {"text": "Milk is on your shopping list, once."}}], "default": calls(again)},
+            ask="add milk")
+    check(n + ": one already on the list is for the model to say", len(r.requests) == 2 and r.answer == "Milk is on your shopping list, once." and
+          '"already_on_it":["milk"]' in r.turns[0]["results"][0], r)
+    # A list made new: the say thought it was one the user has, so the model reads the result (review of ZB-124, 6).
+    new = ("list", {"action": "add", "list": "weekly shop", "items": ["Eggs"], "say": "Added eggs to your shopping list."})
+    r = run({"rules": [{"when": {"last": "tool"}, "reply": {"text": "I've started a new list, Weekly shop, with eggs."}}],
+             "default": calls(new)}, ask="add eggs to the weekly shop")
+    check(n + ": a list made new is for the model to say", len(r.requests) == 2 and r.answer.startswith("I've started") and
+          '"new_list":true' in r.turns[0]["results"][0], r)
+    # An item taken off that is not quite the one said, and a list cleared by part of its name: the says were written
+    # before that was known, so the model reads the results (second review of ZB-124, E).
+    oat = ("list", {"action": "add", "items": ["Oat milk"], "say": "Added oat milk."})
+    milk = ("list", {"action": "remove", "list": "shopping", "items": ["milk"], "say": "Removed milk."})
+    r = run({"rules": [{"when": {"last": "tool"}, "reply": {"text": "Oat milk is off your shopping list."}}], "default": calls(oat, milk)},
+            ask="add oat milk, then take the milk off")
+    check(n + ": an item not quite the one said is for the model to say", len(r.requests) == 2 and
+          r.answer == "Oat milk is off your shopping list." and '"said":"milk"' in r.turns[0]["results"][1], r)
+    dog = ("list", {"action": "add", "list": "dog food", "items": ["Biscuits"], "say": "Added biscuits."})
+    food = ("list", {"action": "clear", "list": "food", "say": "Cleared your food list."})
+    r = run({"rules": [{"when": {"said": "dog food", "last": "user"}, "reply": calls(dog)},
+                       {"when": {"said": "clear", "last": "user"}, "reply": calls(food)},
+                       {"when": {"last": "tool"}, "reply": {"text": "Your Dog food list is clear."}}],
+             "default": {"text": "Lisbon."}}, said=["add biscuits to the dog food list", "clear the food list"])
+    check(n + ": a list cleared by part of its name is for the model to say", len(r.turns) == 2 and
+          r.turns[1]["answer"] == "Your Dog food list is clear." and '"named_as":"food"' in r.turns[1]["results"][0], r)
 
 
 @scenario

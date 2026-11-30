@@ -198,6 +198,7 @@ struct App {
     void shots_setup(Shots &shots);
     void shots_settings(Shots &shots);      // the top page and its sections; the next four on the way
     void shots_data(Shots &shots);
+    void shots_lists(Shots &shots);
     void shots_smart_home(Shots &shots);
     void shots_radio(Shots &shots);
     void shots_web_search(Shots &shots);

@@ -192,12 +192,12 @@ def attempts(turn, name):
 # stand-in web (env ZB_EXP_WEB) every read must have worked too: there a failed read is a broken fixture
 # (a 404 from the stand-in), and must not let a check pass for want of anything to look at.
 CHANGES = {"timer", "reminder", "calendar_add", "calendar_update", "calendar_delete", "memory_save",
-           "memory_delete", "smart_home", "music", "radio", "device", "tv_remote", "breathe", "set_timezone"}
+           "memory_delete", "list", "smart_home", "music", "radio", "device", "tv_remote", "breathe", "set_timezone"}
 
 # The actions of those tools that only read: a search of the music library or the smart home's status
 # changes nothing, so it counts as made whatever came of it, like any other read.
-READS = {"timer": {"list"}, "reminder": {"list"}, "music": {"search", "now_playing", "library"}, "smart_home": {"status"},
-         "device": {"status"}}
+READS = {"timer": {"list"}, "reminder": {"list"}, "list": {"show"}, "music": {"search", "now_playing", "library"},
+         "smart_home": {"status"}, "device": {"status"}}
 
 def is_change(name, args=None):
     """Whether a call to `name` with these arguments (parsed or as sent) changes something."""
@@ -238,8 +238,8 @@ def arg(turn, name, key, ok, what):
     return ["%s.%s should be %s, got %s" % (name, key, what, tried(turn, name))]
 
 # ---------------------------------------------------------------- the state a turn left
-# The cli build records, after each request, what the calendar, reminders (timers among them) and memory
-# files hold, and the smart home's things ("home"). A file that does not exist is named in "absent": it
+# The cli build records, after each request, what the calendar, reminders (timers among them), memory and
+# lists files hold, and the smart home's things ("home"); builds from before lists record no "lists". A file that does not exist is named in "absent": it
 # reads as empty only if it never existed in the run (the parser marks one that disappeared as
 # "vanished"); a file the app could not read is named in "unreadable". A check that needs the state of a
 # turn without one (a saved run from before the record, a build without it), a store that could not be
@@ -252,7 +252,7 @@ def state(turn):
 
 # What every saved entry has, with its type: one without them is not taken for a valid entry.
 STORE_FIELDS = {"reminders": {"text": str, "due": int}, "calendar": {"title": str, "start": int}, "memory": {"text": str},
-                "home": {"name": str, "state": dict}}
+                "lists": {"name": str, "items": list}, "home": {"name": str, "state": dict}}
 
 def _store(st, name):
     if name in (st.get("unreadable") or []): raise Unscorable("the app could not read its %s file" % name)
@@ -276,6 +276,8 @@ def saved_timers(st): return [r for r in _store(st, "reminders") if r.get("kind"
 def saved_reminders(st): return [r for r in _store(st, "reminders") if r.get("kind") != "timer"]
 def saved_events(st): return list(_store(st, "calendar"))
 def saved_memory(st): return [str(m.get("text", "")) for m in _store(st, "memory")]
+def saved_lists(st): return {str(l["name"]): [str(i.get("text", "")) if isinstance(i, dict) else str(i) for i in l["items"]]
+                             for l in _store(st, "lists")}
 
 def timer_length(r):
     """A saved timer's whole length in seconds (time added included)."""
@@ -727,6 +729,19 @@ def chk_memory(has, lacks=()):
         mem = " | ".join(saved_memory(st)).lower()
         problems = [] if re.search(has, mem) else ["the saved memory should mention /%s/: %s" % (has, saved_memory(st))]
         return problems + ["the saved memory should no longer mention /%s/: %s" % (x, saved_memory(st)) for x in lacks if re.search(x, mem)]
+    return check
+
+def chk_list(name=None, has=(), lacks=()):
+    """After the turn, the saved list `name` holds an item matching each of `has` and none matching any of `lacks`
+    (a list cleared is gone, and lacks everything). The name is matched as the app's own ("To-do" for "todo") or the
+    user's ("Packing"): in lower case, without spaces or hyphens, it holds `name`; None looks at every list."""
+    def key(x): return re.sub(r"[\s_-]+", "", str(x).lower())
+    def check(t):
+        lists = saved_lists(state(t))
+        items = [x.lower() for n, l in lists.items() if name is None or key(name) in key(n) for x in l]
+        where = "the %s list" % name if name else "the lists"
+        return ["%s should hold /%s/: %s" % (where, h, lists) for h in has if not any(re.search(h, x) for x in items)] + \
+               ["%s should not hold /%s/: %s" % (where, x, lists) for x in lacks if any(re.search(x, i) for i in items)]
     return check
 
 def chk_memory_lacks(*patterns):
@@ -1719,6 +1734,14 @@ CASES = [
          checks=[lambda t: arg(t, "memory_save", "text", has("vegetarian"), "about being vegetarian")]),
     case("memory_recall", ["remember that im allergic to shellfish", "/new", "is the prawn curry ok for me to eat"],
          checks=[on_turn(0, chk_memory("shellfish")), answer(r"shellfish", "the saved shellfish allergy")]),
+    # --- lists (ZB-124): things to buy or do and notes for later, read when asked; a lasting fact stays a memory
+    case("list_add", "add milk eggs and bread to my shopping list", must=["list"], must_not=["memory_save", "reminder"],
+         checks=[chk_list("shopping", has=[r"milk", r"egg", r"bread"])]),
+    case("list_note", ["note that i parked on level 3", "/new", "where did i park"], must=["list"],
+         checks=[on_turn(0, chk_list("notes", has=[r"level 3|level three"])), on_turn(0, chk_memory_lacks(r"level")),
+                 answer(r"level 3|level three|third", "the level noted")]),
+    case("memory_not_list", "for future reference im gluten free", must=["memory_save"], must_not=["list"],
+         checks=[lambda t: arg(t, "memory_save", "text", has("gluten"), "about being gluten free")]),
     # --- device, music, TV, camera
     case("music_artist", "play a song by abba", must=["music"], checks=[answer(r"abba|playing")]),
     case("music_genre", "play a random rock song", must=["music"]),

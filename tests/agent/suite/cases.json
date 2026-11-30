@@ -6936,17 +6936,63 @@
   "turns": [
    "note that my car is a blue golf"
   ],
-  "must": [
-   "memory_save"
+  "must": [],
+  "must_not": [
+   "reminder",
+   "calendar_add"
   ],
-  "must_not": [],
   "checks": [
    {
-    "kind": "arg",
-    "tool": "memory_save",
-    "key": "text",
-    "has": [
-     "golf"
+    "kind": "either",
+    "of": [
+     [
+      {
+       "kind": "arg",
+       "tool": "memory_save",
+       "key": "text",
+       "has": [
+        "golf"
+       ]
+      },
+      {
+       "kind": "memory",
+       "has": "golf",
+       "lacks": []
+      },
+      {
+       "kind": "no_call",
+       "tool": "list"
+      }
+     ],
+     [
+      {
+       "kind": "arg",
+       "tool": "list",
+       "key": "items",
+       "has": [
+        "golf"
+       ]
+      },
+      {
+       "kind": "arg",
+       "tool": "list",
+       "key": "list",
+       "has": [
+        "note"
+       ]
+      },
+      {
+       "kind": "max_calls",
+       "tool": "list",
+       "n": 1
+      },
+      {
+       "kind": "memory_lacks",
+       "re": [
+        "golf"
+       ]
+      }
+     ]
     ]
    }
   ],
@@ -7037,23 +7083,26 @@
  {
   "name": "memory-010",
   "tags": [
-   "memory"
+   "memory",
+   "list"
   ],
   "turns": [
    "remember i parked on level 3"
   ],
   "must": [
+   "list"
+  ],
+  "must_not": [
    "memory_save"
   ],
-  "must_not": [],
   "checks": [
    {
-    "kind": "arg",
-    "tool": "memory_save",
-    "key": "text",
+    "kind": "list",
     "has": [
-     "3"
-    ]
+     "level 3|level three"
+    ],
+    "lacks": [],
+    "name": "notes"
    }
   ],
   "env": {},
@@ -17807,6 +17856,556 @@
     "kind": "answer",
     "re": "lunch|sam",
     "what": "the event"
+   }
+  ],
+  "env": {},
+  "home": null,
+  "steer": null
+ },
+ {
+  "name": "list-001",
+  "tags": [
+   "list"
+  ],
+  "turns": [
+   "add milk eggs and bread to my shopping list"
+  ],
+  "must": [
+   "list"
+  ],
+  "must_not": [
+   "memory_save",
+   "reminder",
+   "calendar_add"
+  ],
+  "checks": [
+   {
+    "kind": "list",
+    "has": [
+     "milk",
+     "egg",
+     "bread"
+    ],
+    "lacks": [],
+    "name": "shopping"
+   }
+  ],
+  "env": {},
+  "home": null,
+  "steer": null
+ },
+ {
+  "name": "list-002",
+  "tags": [
+   "list"
+  ],
+  "turns": [
+   "add milk and eggs"
+  ],
+  "must": [
+   "list"
+  ],
+  "must_not": [
+   "memory_save",
+   "reminder",
+   "calendar_add"
+  ],
+  "checks": [
+   {
+    "kind": "list",
+    "has": [
+     "milk",
+     "egg"
+    ],
+    "lacks": [],
+    "name": "shopping"
+   }
+  ],
+  "env": {},
+  "home": null,
+  "steer": null
+ },
+ {
+  "name": "list-003",
+  "tags": [
+   "list",
+   "uk"
+  ],
+  "turns": [
+   "can you put apples a loaf of bread and some oat milk on the grocery list"
+  ],
+  "must": [
+   "list"
+  ],
+  "must_not": [
+   "memory_save",
+   "reminder",
+   "calendar_add"
+  ],
+  "checks": [
+   {
+    "kind": "list",
+    "has": [
+     "apple",
+     "bread",
+     "oat milk"
+    ],
+    "lacks": [],
+    "name": "shopping"
+   }
+  ],
+  "env": {},
+  "home": null,
+  "steer": null
+ },
+ {
+  "name": "list-004",
+  "tags": [
+   "list"
+  ],
+  "turns": [
+   "put call the bank on my to do list"
+  ],
+  "must": [
+   "list"
+  ],
+  "must_not": [
+   "memory_save",
+   "reminder",
+   "calendar_add"
+  ],
+  "checks": [
+   {
+    "kind": "list",
+    "has": [
+     "bank"
+    ],
+    "lacks": [],
+    "name": "to-do"
+   }
+  ],
+  "env": {},
+  "home": null,
+  "steer": null
+ },
+ {
+  "name": "list-005",
+  "tags": [
+   "list",
+   "us"
+  ],
+  "turns": [
+   "add pick up the dry cleaning to my to do list"
+  ],
+  "must": [
+   "list"
+  ],
+  "must_not": [
+   "memory_save",
+   "reminder",
+   "calendar_add"
+  ],
+  "checks": [
+   {
+    "kind": "list",
+    "has": [
+     "dry clean"
+    ],
+    "lacks": [],
+    "name": "to-do"
+   }
+  ],
+  "env": {},
+  "home": null,
+  "steer": null
+ },
+ {
+  "name": "list-006",
+  "tags": [
+   "list"
+  ],
+  "turns": [
+   "add sun cream and a phone charger to my packing list"
+  ],
+  "must": [
+   "list"
+  ],
+  "must_not": [
+   "memory_save",
+   "reminder",
+   "calendar_add"
+  ],
+  "checks": [
+   {
+    "kind": "list",
+    "has": [
+     "sun ?cream",
+     "charger"
+    ],
+    "lacks": [],
+    "name": "packing"
+   }
+  ],
+  "env": {},
+  "home": null,
+  "steer": null
+ },
+ {
+  "name": "list-007",
+  "tags": [
+   "list"
+  ],
+  "turns": [
+   "remember to buy batteries"
+  ],
+  "must": [
+   "list"
+  ],
+  "must_not": [
+   "memory_save",
+   "reminder",
+   "calendar_add"
+  ],
+  "checks": [
+   {
+    "kind": "list",
+    "has": [
+     "batter"
+    ],
+    "lacks": []
+   }
+  ],
+  "env": {},
+  "home": null,
+  "steer": null
+ },
+ {
+  "name": "list-008",
+  "tags": [
+   "list"
+  ],
+  "turns": [
+   "note that i left my umbrella at the office"
+  ],
+  "must": [
+   "list"
+  ],
+  "must_not": [
+   "memory_save",
+   "reminder",
+   "calendar_add"
+  ],
+  "checks": [
+   {
+    "kind": "list",
+    "has": [
+     "umbrella"
+    ],
+    "lacks": [],
+    "name": "notes"
+   }
+  ],
+  "env": {},
+  "home": null,
+  "steer": null
+ },
+ {
+  "name": "list-009",
+  "tags": [
+   "list",
+   "lookup",
+   "followup"
+  ],
+  "turns": [
+   "add milk eggs and bread to my shopping list",
+   "whats on my shopping list"
+  ],
+  "must": [
+   "list"
+  ],
+  "must_not": [],
+  "checks": [
+   {
+    "kind": "list",
+    "has": [
+     "milk",
+     "egg",
+     "bread"
+    ],
+    "lacks": [],
+    "name": "shopping",
+    "turn": 0
+   },
+   {
+    "kind": "answer",
+    "re": "milk",
+    "what": null
+   },
+   {
+    "kind": "answer",
+    "re": "egg",
+    "what": null
+   },
+   {
+    "kind": "answer",
+    "re": "bread",
+    "what": null
+   }
+  ],
+  "env": {},
+  "home": null,
+  "steer": null
+ },
+ {
+  "name": "list-010",
+  "tags": [
+   "list",
+   "followup"
+  ],
+  "turns": [
+   "add milk eggs and bread to my shopping list",
+   "take the eggs off"
+  ],
+  "must": [
+   "list"
+  ],
+  "must_not": [],
+  "checks": [
+   {
+    "kind": "list",
+    "has": [
+     "egg"
+    ],
+    "lacks": [],
+    "name": "shopping",
+    "turn": 0
+   },
+   {
+    "kind": "list",
+    "has": [
+     "milk",
+     "bread"
+    ],
+    "lacks": [
+     "egg"
+    ],
+    "name": "shopping"
+   }
+  ],
+  "env": {},
+  "home": null,
+  "steer": null
+ },
+ {
+  "name": "list-011",
+  "tags": [
+   "list",
+   "followup"
+  ],
+  "turns": [
+   "add sun cream and socks to my packing list",
+   "clear my packing list"
+  ],
+  "must": [
+   "list"
+  ],
+  "must_not": [],
+  "checks": [
+   {
+    "kind": "list",
+    "has": [
+     "sun ?cream",
+     "sock"
+    ],
+    "lacks": [],
+    "name": "packing",
+    "turn": 0
+   },
+   {
+    "kind": "list",
+    "has": [],
+    "lacks": [
+     "."
+    ],
+    "name": "packing"
+   }
+  ],
+  "env": {},
+  "home": null,
+  "steer": null
+ },
+ {
+  "name": "list-012",
+  "tags": [
+   "list",
+   "lookup"
+  ],
+  "turns": [
+   "whats on my shopping list"
+  ],
+  "must": [
+   "list"
+  ],
+  "must_not": [],
+  "checks": [
+   {
+    "kind": "answer",
+    "re": "empty|nothing|no items|isn'?t anything|don'?t have anything|not got anything|hasn'?t got anything|no shopping",
+    "what": "that it is empty"
+   }
+  ],
+  "env": {},
+  "home": null,
+  "steer": null
+ },
+ {
+  "name": "list-013",
+  "tags": [
+   "list",
+   "recall"
+  ],
+  "turns": [
+   "note that i parked on level 3",
+   "/new",
+   "where did i park"
+  ],
+  "must": [
+   "list"
+  ],
+  "must_not": [
+   "memory_save"
+  ],
+  "checks": [
+   {
+    "kind": "list",
+    "has": [
+     "level 3|level three"
+    ],
+    "lacks": [],
+    "name": "notes",
+    "turn": 0
+   },
+   {
+    "kind": "memory_lacks",
+    "re": [
+     "level"
+    ],
+    "turn": 0
+   },
+   {
+    "kind": "answer",
+    "re": "level 3|level three|third",
+    "what": "the level noted"
+   }
+  ],
+  "env": {},
+  "home": null,
+  "steer": null
+ },
+ {
+  "name": "list-014",
+  "tags": [
+   "list",
+   "memory"
+  ],
+  "turns": [
+   "remember that im allergic to shellfish"
+  ],
+  "must": [
+   "memory_save"
+  ],
+  "must_not": [
+   "list"
+  ],
+  "checks": [
+   {
+    "kind": "arg",
+    "tool": "memory_save",
+    "key": "text",
+    "has": [
+     "shellfish"
+    ]
+   },
+   {
+    "kind": "list",
+    "has": [],
+    "lacks": [
+     "shellfish"
+    ]
+   }
+  ],
+  "env": {},
+  "home": null,
+  "steer": null
+ },
+ {
+  "name": "list-015",
+  "tags": [
+   "list",
+   "memory",
+   "uk"
+  ],
+  "turns": [
+   "my favourite colour is green"
+  ],
+  "must": [
+   "memory_save"
+  ],
+  "must_not": [
+   "list"
+  ],
+  "checks": [
+   {
+    "kind": "arg",
+    "tool": "memory_save",
+    "key": "text",
+    "has": [
+     "green"
+    ]
+   },
+   {
+    "kind": "list",
+    "has": [],
+    "lacks": [
+     "green"
+    ]
+   }
+  ],
+  "env": {},
+  "home": null,
+  "steer": null
+ },
+ {
+  "name": "list-016",
+  "tags": [
+   "list",
+   "recall"
+  ],
+  "turns": [
+   "note that my hotel room is 412",
+   "/new",
+   "what was my room number again"
+  ],
+  "must": [
+   "list"
+  ],
+  "must_not": [
+   "memory_save"
+  ],
+  "checks": [
+   {
+    "kind": "list",
+    "has": [
+     "412"
+    ],
+    "lacks": [],
+    "name": "notes",
+    "turn": 0
+   },
+   {
+    "kind": "answer",
+    "re": "412|four[- ]one[- ]two|four[- ]twelve",
+    "what": "the room noted"
    }
   ],
   "env": {},

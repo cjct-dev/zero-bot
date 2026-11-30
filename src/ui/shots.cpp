@@ -1468,7 +1468,7 @@ bool App::reminders_answered(Shots &shots) {
     return shown && snoozed && again && rings && done;
 }
 
-// The calendar, memories, reminders, timers and smart home the settings pages show.
+// The calendar, memories, lists, reminders, timers and smart home the settings pages show.
 void App::shots_sample_data(Shots &shots) {
     const time_t t0 = shots.t0;
     Store &store = Store::get();
@@ -1488,6 +1488,8 @@ void App::shots_sample_data(Shots &shots) {
     const int birthday = store.add_event(e);
     store.add_memory("Allergic to shellfish");
     store.add_memory("Prefers window seats");
+    store.add_to_list("Shopping", {{"Milk", false}, {"Eggs", false}, {"Sourdough bread", false}, {"Oat milk", false}});
+    store.add_to_list("Notes", {{"Parked on level 3, row F, by the lifts nearest the cinema entrance", false}});
     store.add_reminder("Call the hotel", t0 + 5400);   // fixed, like the timers: the Reminders page shows it
     store.add_reminder("Wake up", t0 + 3 * 86400 - 3600, "weekdays", true);   // an alarm: the bell before its name
     store.add_reminder("Put the bins out", t0 + 4 * 86400 + 11 * 3600, "weekly");
@@ -1586,6 +1588,7 @@ void App::shots_settings(Shots &shots) {
     static const home::testing::NetworkSource slow{slow_route_data, slow_router_mac, slow_look_data};
     if (!opens_at_once(menu, slow, "Your data", [this] { return menu.value_of("Smart home") == "5 devices"; })) failed = true;
     shots_data(shots);
+    shots_lists(shots);
     shots_smart_home(shots);
     shots_radio(shots);
     menu.key(esc);                                 // the top page, still on "Your data"
@@ -1662,6 +1665,20 @@ void App::shots_data(Shots &shots) {
     menu.key(enter);
     snap("memory");
     menu.key(esc);
+}
+
+// Your data > Lists: the lists, one of them, and a note longer than its row, whole. From the section's page, and back.
+void App::shots_lists(Shots &shots) {
+    KeyEvent esc; esc.key = Key::Esc; esc.state = 1;
+    shots.press("Lists");
+    shots.snap("lists");
+    shots.press("Shopping");
+    shots.snap("list");
+    menu.key(esc);
+    shots.press("Notes");
+    shots.press("Parked on level 3, row F, by the lifts nearest the cinema entrance");
+    shots.snap("list-note");
+    menu.key(esc); menu.key(esc); menu.key(esc);
 }
 
 // Your data > Smart home, the sample home's pages. From the section's page, and back to it.

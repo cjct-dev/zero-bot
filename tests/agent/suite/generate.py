@@ -101,6 +101,11 @@ def moved(first_day, first_times, then_day, then_times, what, title=None):
     its name has every word of title (default what) that says what it is."""
     return {"kind": "moved", "first": [first_day, first_times], "then": [then_day, then_times], "what": what, "title": title or what}
 def memory(has, lacks=()): return {"kind": "memory", "has": has, "lacks": list(lacks)}
+def on_list(name=None, has=(), lacks=()):
+    """The saved list `name` (every list for None) holds an item matching each of has, and none matching lacks."""
+    out = {"kind": "list", "has": list(has), "lacks": list(lacks)}
+    if name: out["name"] = name
+    return out
 def radio_started(station): return {"kind": "radio_started", "station": station}   # by name or by tag: the station that plays
 
 
@@ -384,6 +389,16 @@ for text, sub, tags in [("remember that im allergic to shellfish", ["shellfish"]
                         ("im allergic to peanuts", ["peanut"], []), ("my favourite football team is arsenal", ["arsenal"], ["uk"]),
                         ("my favorite color is green", ["green"], ["us"]), ("remember i parked on level 3", ["3"], []),
                         ("for future reference im gluten free", ["gluten"], [])]:
+    if "parked" in text:   # a note for later goes on the notes list, read when asked, not in memory (ZB-124)
+        case("memory", text, tags=tags + ["list"], must=["list"], must_not=["memory_save"], checks=[on_list("notes", [r"level 3|level three"])])
+        continue
+    if text.startswith("note that"):   # a lasting fact said as a note: memory or the notes list, kept once (the owner, ZB-124)
+        w = sub[0]
+        case("memory", text, tags=tags, must_not=["reminder", "calendar_add"],
+             checks=[simple("either", of=[[arg_has("memory_save", "text", w), memory(w), simple("no_call", tool="list")],
+                                          [arg_has("list", "items", w), arg_has("list", "list", "note"), max_calls("list", 1),
+                                           simple("memory_lacks", re=[w])]])])
+        continue
     case("memory", text, tags=tags, must=["memory_save"], checks=[arg_has("memory_save", "text", *sub)])
 for first, question, pattern, saved in [("remember that im allergic to shellfish", "is the prawn curry ok for me to eat", r"shellfish|allerg", r"shellfish"),
                                         ("remember that my car is a blue golf", "what car do i drive", r"golf", r"golf"),
@@ -887,6 +902,42 @@ case("reminder", ["remind me tomorrow at 9am to call the bank", "put lunch with 
                   "what have i got tomorrow"], must=["calendar_list"],
      checks=[on_turn(0, at("tomorrow", "09:00")), on_turn(1, at("tomorrow", "13:00", tools="calendar_add")),
              ans(r"bank", "the reminder"), ans(r"lunch|sam", "the event")])
+
+
+# ------------------------------------------------------------------ lists and notes (ZB-124)
+# Kept last too, with no seeded choices. Any list the user names, the shopping list when none is; things to buy or do,
+# untimed, are list items, never a reminder or a memory; a note for later is read back when asked; a lasting fact
+# about the user stays a memory, never a list item.
+NOT_LIST = ["memory_save", "reminder", "calendar_add"]
+for text, name, has, tags in [("add milk eggs and bread to my shopping list", "shopping", [r"milk", r"egg", r"bread"], []),
+                              ("add milk and eggs", "shopping", [r"milk", r"egg"], []),
+                              ("can you put apples a loaf of bread and some oat milk on the grocery list", "shopping",
+                               [r"apple", r"bread", r"oat milk"], ["uk"]),
+                              ("put call the bank on my to do list", "to-do", [r"bank"], []),
+                              ("add pick up the dry cleaning to my to do list", "to-do", [r"dry clean"], ["us"]),
+                              ("add sun cream and a phone charger to my packing list", "packing", [r"sun ?cream", r"charger"], []),
+                              ("remember to buy batteries", None, [r"batter"], []),
+                              ("note that i left my umbrella at the office", "notes", [r"umbrella"], [])]:
+    case("list", text, tags=tags, must=["list"], must_not=NOT_LIST, checks=[on_list(name, has)])
+case("list", ["add milk eggs and bread to my shopping list", "whats on my shopping list"], tags=["lookup"], must=["list"],
+     checks=[on_turn(0, on_list("shopping", [r"milk", r"egg", r"bread"])), ans(r"milk"), ans(r"egg"), ans(r"bread")])
+case("list", ["add milk eggs and bread to my shopping list", "take the eggs off"], must=["list"],
+     checks=[on_turn(0, on_list("shopping", [r"egg"])), on_list("shopping", [r"milk", r"bread"], [r"egg"])])
+case("list", ["add sun cream and socks to my packing list", "clear my packing list"], must=["list"],
+     checks=[on_turn(0, on_list("packing", [r"sun ?cream", r"sock"])), on_list("packing", lacks=[r"."])])
+case("list", "whats on my shopping list", tags=["lookup"], must=["list"],
+     checks=[ans(r"empty|nothing|no items|isn'?t anything|don'?t have anything|not got anything|hasn'?t got anything|no shopping",
+                 "that it is empty")])
+case("list", ["note that i parked on level 3", "/new", "where did i park"], tags=["recall"], must=["list"], must_not=["memory_save"],
+     checks=[on_turn(0, on_list("notes", [r"level 3|level three"])), on_turn(0, simple("memory_lacks", re=[r"level"])),
+             ans(r"level 3|level three|third", "the level noted")])
+for text, sub in [("remember that im allergic to shellfish", "shellfish"), ("my favourite colour is green", "green")]:
+    case("list", text, tags=["memory", "uk"] if "colour" in text else ["memory"], must=["memory_save"], must_not=["list"],
+         checks=[arg_has("memory_save", "text", sub), on_list(lacks=[sub])])
+# A short-lived note asked for in other words after a new conversation, by a question nothing live could answer: the
+# notes are looked at before saying it is not known (the owner's review of ZB-124 step 2).
+case("list", ["note that my hotel room is 412", "/new", "what was my room number again"], tags=["recall"], must=["list"],
+     must_not=["memory_save"], checks=[on_turn(0, on_list("notes", [r"412"])), ans(r"412|four[- ]one[- ]two|four[- ]twelve", "the room noted")])
 
 
 def main():

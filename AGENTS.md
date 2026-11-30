@@ -54,7 +54,7 @@ src/agent/          the request loop (agent: Agent::Turn and its steps), what th
                     (the list in the order the model reads it, the schema, "say" confirmations),
                     run.cpp (a call checked against its schema, run, its failure shaped),
                     common.h (argument and schema helpers), say_checks (weekday_slip, claims_new, claims_start),
-                    sensitive (the card and ID numbers no search query or memory carries),
+                    sensitive (the card and ID numbers no search query, memory or list item carries),
                     web (fetch_json, with its options: Fetch, Fetched), places and events (what several
                     tools share; places also finds the home city's place for the scenes' dusk and
                     night: locate_home); and web search in search/: provider.h (the contract every
@@ -64,7 +64,7 @@ src/agent/          the request loop (agent: Agent::Turn and its steps), what th
                     same whatever the service; the ten-minute cache; how each service stands, for the
                     settings page), usage.{h,cpp} (the allowance file: searches counted per service and
                     per day, what each service said is left, spent allowances, the daily cap)
-src/core/           settings, calendar/reminder/timer/memory store (next_occurrence: an event's or a
+src/core/           settings, calendar/reminder/timer/memory/list store (next_occurrence: an event's or a
                     repeating reminder's next time), timers (the timer tool, which timer words mean, the
                     alarm's logic: the banner timers and reminders share, the ring, Done and Snooze), music
                     library, radio (the user's station
@@ -172,7 +172,8 @@ State on disk (all under the user's home, mode 0600 where they hold secrets):
 written by hand; the app ships none and never writes it), and in `~/.local/share/zero-bot/`: `calendar.json`,
 `reminders.json` (running timers too, as records with `"kind": "timer"`; a repeating reminder has `repeat` and
 `first`, the clock time it was set for, so that it keeps that time when the zone changes; an alarm `"alarm":
-true`), `memory.json`,
+true`), `memory.json`, `lists.json` (each list by name with its items in the order added; an item added while
+text from outside was in view has `"outside": true`),
 `ir_learned.json`, `music_index.json`, `smarthome.json`, `search_usage.json` (web search's counts and
 allowances: no query, no key), and `conversations/` (saved with SPACE
 twice; diagnostic, temporary, see section 7).
@@ -328,6 +329,26 @@ Things in that loop that exist for a reason; do not remove them without re-runni
   IBAN (mod 97), a UK National Insurance number or a US Social Security number is refused, naming the
   kind and never the number (`tools::sensitive_number`, `src/agent/tools/sensitive.h`, which says what
   counts and why phone, order and IMEI numbers, years, dates, ISBNs, prices and postcodes do not).
+- **Lists** (ZB-124, `tools/list.cpp`): shopping, to-do, notes and any list the user names, read only when asked
+  for, never in the prompt; memory is for what stays true about the user however it is said (a locker number: the
+  owner's call; a fact said as "note that ..." may go to either, the owner's call too, suite case memory-006), a
+  list for things to buy or do and notes that matter only for now, said once in the prompt and in each tool's
+  description; asked about something they told it that memory does not hold, the model is to look at the notes
+  before saying it does not know (the prompt), which it does for a question in the note's own terms but not for one
+  it takes for live information (section 8). What the user calls a list is matched in code (filler words out, the
+  three lists there from the start under their other names, else a list whose name holds every word said, as
+  singular or plural), so the schema and description stay byte for byte whatever lists exist. An item with no list
+  named goes on the shopping list; show and remove with none named look at every list, and such a remove takes off
+  only the item whose words are the words said (a looser hit is asked about); clear needs a name. A result the say
+  could not foresee (a list made new, a clear by part of a name, an item taken off that is not quite the one said,
+  one already there) is left to the model; a remove whose say claims something new is refused as a cancel's is
+  (`claims_new`, with the list's own words "corrected", "replaced", "swapped", and a list add earlier in the request
+  as its own maker: the other tools judge their says as before). Items are kept as memories are (`clean_text`,
+  `sensitive_number`, a new list's name too), with sizes: 300 bytes an item, 100 items a list and a call, 20 lists,
+  16,000 bytes in all; a result reads out at most 1,500 bytes of items and counts the rest. An item added, or a list
+  made, while text from outside is in view (`consent::outside_in_view`, true for a request of a cleared conversation
+  too) is marked, and any result that reads it back (shown, taken off, unclear, a list named: `read_out`, `name_of`)
+  calls `consent::saw_untrusted_text()`, so a page's planted words steer nothing later without the user's yes.
 - **Context notes** (`Agent::add_context`): something the user saw or heard without the model
   taking part (a timer's alarm, a reminder that went off) rides along with their next message,
   within ten minutes, so that "give it five more minutes" means something to the model.
@@ -734,6 +755,20 @@ key, real audio), say so plainly rather than implying it was.
   words), while every memory question not in English failed. The voice platforms and agent frameworks
   that confirm an action word the question from the action's own data and bind the answer to it; the
   app now does the same (ZB-129: `consent::put_question`), and about 200 lines of wording rules went.
+- An example is read for what it looks like, not for the rule behind it. The list tool first offered "a note for
+  later ('note that I parked on level 3')": "remember my locker is forty-two" went on the notes list 4 runs in 8
+  (after a new conversation nothing read it) and "note that my car is a blue golf" 1 in 3. "Short-lived" against
+  "lasting, however it is said" made it 2 in 8; the owner then ruled a locker number a memory, and "a note that
+  matters only for now" against "anything about the user that stays true" made it 1 in 8 (main 0). Wording that
+  fixed one thing moved another: those runs put a note with no list named on the shopping list 3 times in 6;
+  "'notes' for a note" in the list parameter sent every note to notes, but the car too (4 in 11 kept as a memory,
+  main 11), and "'notes' for a note that matters only for now" kept the notes on notes; the car stayed a memory 11
+  in 16 runs, and the owner ruled that either is fine for "note that ..." (ZB-124). A rule to look at the notes
+  before saying "I don't know" never got "which platform is my train" looked up after a new conversation (0 in 12),
+  whatever was said where: the model takes it for live departures, and the second look accepts its "I can't check
+  live platforms"; a test of recall needs a question nothing live could answer. One of those runs also took the old
+  note off alone with say "Corrected, your locker is number 24.": a list's remove goes through `claims_new`, with
+  words of its own.
 
 **The loop**
 - Requests chained inside one run shared one budget of rounds and the last was silently
@@ -1081,7 +1116,7 @@ finished:
 `t_<name>(const json &, Context &)` returning text or JSON for the model (use `fail("...")`, which
 is `result::fail`, for errors, phrased as an instruction about what to do next) and
 `Tool make_<name>()`, its spec: name, label, a description written for the model and a compact
-schema (`obj`, `S`, `N`, `B`, `E` from `tools/common.h`; the runner checks argument types against
+schema (`obj`, `S`, `N`, `B`, `E` and `A`, a list of text, from `tools/common.h`; the runner checks argument types against
 it before the tool runs, so the tool keeps only its domain rules; a reply that reads from the
 network uses `fetch_json` from `tools/web.h`, with its address through `experiment::web()`, which
 retries what is safe; `Fetch` sets headers, a body, the deadline and attempts, and `Fetched` says what came
