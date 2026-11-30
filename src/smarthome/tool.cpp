@@ -113,7 +113,7 @@ std::vector<std::string> actions_for(const Abilities &ab) {
 // The target parameter's description. `all`: "all" is among the targets; `overflow`: not every name is.
 std::string target_text(const Abilities &ab, bool all, bool overflow) {
     std::string target = ab.plugs_only ? "The device's name, exactly as listed." : "A device, room or group, exactly as listed.";
-    target += " A name the user says that sounds like a listed one (speech is often misheard) is that one.";
+    target += " A name the user says that sounds like a listed one (speech is often misheard) is that one: use it without asking.";
     if (ab.lights) target += " A room means the lights in that room: when the user names a room (\"the lounge\"), use the "
                              "room itself, not a device whose name mentions it.";
     if (all) target += ab.plugs_only ? " \"all\" means every device, for switching everything off or checking everything"
