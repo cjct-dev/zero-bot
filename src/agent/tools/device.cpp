@@ -63,7 +63,8 @@ bool say_confirms(const json &args, const std::string &) {
 
 Tool make_device() {
     return {"device", "Adjusting the device",
-            "Read or change this device's own settings. setting=status reports battery, Wi-Fi, volume and brightness.",
+            "Read or change the settings of this device, the one you run on: its volume is how loud you speak and play, its "
+            "screen is yours. setting=status reports battery, Wi-Fi, volume and brightness.",
             obj({{"setting", E("Which setting", {"status", "volume", "brightness", "spoken_replies"})},
                  {"value", N("For volume or brightness: 0 to 100")},
                  {"on", B("For spoken_replies: true to speak answers aloud, false for text only")}}, {"setting"}),
