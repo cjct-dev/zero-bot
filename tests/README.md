@@ -438,7 +438,8 @@ categories (timer, reminder, calendar, weather, home, route, ...) with feature t
 `followup`, `compound`, `notool`, `clarify`, `search`, `camera`, `untrusted`: a memory after a web page or a photo, and a
 card number that must never be searched for). The `list` category (ZB-124) holds lists and notes: things to buy or do,
 untimed, go on a list and never become a reminder or a memory, a note is read back when asked, in other words too
-after a new conversation, and a lasting fact about the user stays a memory, never a list item. Edit the templates, regenerate, read the diff;
+after a new conversation, and a lasting fact about the user stays a memory, never a list item (one said as "note
+that ..." may go to memory or to the notes list, kept once: memory-006, the owner's call). Edit the templates, regenerate, read the diff;
 `--check` says whether the file is current. `agent_suite.py` runs it with the scored set's machinery and the same
 environment: `--list`, `--tags a,b+c` (`+` means both), `--skip-tags`, `--only`, `--sample N --seed S` (a few from
 every category), plus `--repeat`, `--fast`, `--json`. It prints pass rates per tag and the slowest cases. Checks are

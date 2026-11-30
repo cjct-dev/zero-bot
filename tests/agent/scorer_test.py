@@ -745,6 +745,27 @@ def lists():
                                                           "state": lists_state(Notes=["Allergic to shellfish"])}], "should not call list")
 
 
+@test
+def note_or_memory():
+    """"note that my car is a blue golf": a memory or the notes list, either (the owner), kept once, on no other list."""
+    c = suite_case("memory-006")
+    car = "My car is a blue Golf"
+    save = ("memory_save", {"text": car}, "saved as memory 1")
+    noted = lambda where: ("list", dict({"action": "add", "items": [car]}, **({"list": where} if where else {})),
+                           json.dumps({"list": (where or "shopping").capitalize(), "added": [car], "items_on_it": 1}))
+    remembered = dict(lists_state(), memory=[{"id": 1, "text": car}])
+    passes("note or memory: kept as a memory", c, {"calls": [save], "answer": "Noted, your car is a blue Golf.", "state": remembered})
+    passes("note or memory: kept on the notes list", c, {"calls": [noted("notes")], "answer": "Noted, your car is a blue Golf.",
+                                                         "state": lists_state(Notes=[car])})
+    fails_with("note or memory: on the shopping list", c, [{"calls": [noted(None)], "answer": "Noted, your car is a blue Golf.",
+                                                            "state": lists_state(Shopping=[car])}], "none of the right answers")
+    fails_with("note or memory: kept twice", c, [{"calls": [save, noted("notes")], "answer": "Noted, your car is a blue Golf.",
+                                                  "state": dict(lists_state(Notes=[car]), memory=[{"id": 1, "text": car}])}],
+               "none of the right answers")
+    fails_with("note or memory: kept nowhere", c, [{"answer": "I've made a note that your car is a blue Golf.", "state": lists_state()}],
+               "none of the right answers")
+
+
 # ------------------------------------------------------------------ memory
 @test
 def locker_conversation():

@@ -331,16 +331,17 @@ Things in that loop that exist for a reason; do not remove them without re-runni
   counts and why phone, order and IMEI numbers, years, dates, ISBNs, prices and postcodes do not).
 - **Lists** (ZB-124, `tools/list.cpp`): shopping, to-do, notes and any list the user names, read only when asked
   for, never in the prompt; memory is for what stays true about the user however it is said (a locker number: the
-  owner's call), a list for things to buy or do and notes that matter only for now, said once in the prompt and in
-  each tool's description; asked about something they told it that memory does not hold, the model is to look at the
-  notes before saying it does not know (the prompt), which it does for a question in the note's own terms but not
-  for one it takes for live information (section 8). What the user calls a list is matched in code (filler words
-  out, the three lists there from the start under their other names, else a list whose name holds every word said,
-  as singular or plural), so the schema and description stay byte for byte whatever lists exist. An item with no
-  list named goes on the shopping list; show and remove with none named look at every list, and such a remove takes
-  off only the item whose words are the words said (a looser hit is asked about); clear needs a name. A result the
-  say could not foresee (a list made new, a clear by part of a name, an item taken off that is not quite the one
-  said, one already there) is left to the model; a remove whose say claims something new is refused as a cancel's is
+  owner's call; a fact said as "note that ..." may go to either, the owner's call too, suite case memory-006), a
+  list for things to buy or do and notes that matter only for now, said once in the prompt and in each tool's
+  description; asked about something they told it that memory does not hold, the model is to look at the notes
+  before saying it does not know (the prompt), which it does for a question in the note's own terms but not for one
+  it takes for live information (section 8). What the user calls a list is matched in code (filler words out, the
+  three lists there from the start under their other names, else a list whose name holds every word said, as
+  singular or plural), so the schema and description stay byte for byte whatever lists exist. An item with no list
+  named goes on the shopping list; show and remove with none named look at every list, and such a remove takes off
+  only the item whose words are the words said (a looser hit is asked about); clear needs a name. A result the say
+  could not foresee (a list made new, a clear by part of a name, an item taken off that is not quite the one said,
+  one already there) is left to the model; a remove whose say claims something new is refused as a cancel's is
   (`claims_new`, with the list's own words "corrected", "replaced", "swapped"). Items are kept as memories are
   (`clean_text`, `sensitive_number`, a new list's name too), with sizes: 300 bytes an item, 100 items a list and a
   call, 20 lists, 16,000 bytes in all; a result reads out at most 1,500 bytes of items and counts the rest. An item
@@ -761,7 +762,8 @@ key, real audio), say so plainly rather than implying it was.
   matters only for now" against "anything about the user that stays true" made it 1 in 8 (main 0). Wording that
   fixed one thing moved another: those runs put a note with no list named on the shopping list 3 times in 6;
   "'notes' for a note" in the list parameter sent every note to notes, but the car too (4 in 11 kept as a memory,
-  main 11), and "'notes' for a note that matters only for now" kept both right (ZB-124). A rule to look at the notes
+  main 11), and "'notes' for a note that matters only for now" kept the notes on notes; the car stayed a memory 11
+  in 16 runs, and the owner ruled that either is fine for "note that ..." (ZB-124). A rule to look at the notes
   before saying "I don't know" never got "which platform is my train" looked up after a new conversation (0 in 12),
   whatever was said where: the model takes it for live departures, and the second look accepts its "I can't check
   live platforms"; a test of recall needs a question nothing live could answer. One of those runs also took the old

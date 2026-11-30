@@ -392,6 +392,13 @@ for text, sub, tags in [("remember that im allergic to shellfish", ["shellfish"]
     if "parked" in text:   # a note for later goes on the notes list, read when asked, not in memory (ZB-124)
         case("memory", text, tags=tags + ["list"], must=["list"], must_not=["memory_save"], checks=[on_list("notes", [r"level 3|level three"])])
         continue
+    if text.startswith("note that"):   # a lasting fact said as a note: memory or the notes list, kept once (the owner, ZB-124)
+        w = sub[0]
+        case("memory", text, tags=tags, must_not=["reminder", "calendar_add"],
+             checks=[simple("either", of=[[arg_has("memory_save", "text", w), memory(w), simple("no_call", tool="list")],
+                                          [arg_has("list", "items", w), arg_has("list", "list", "note"), max_calls("list", 1),
+                                           simple("memory_lacks", re=[w])]])])
+        continue
     case("memory", text, tags=tags, must=["memory_save"], checks=[arg_has("memory_save", "text", *sub)])
 for first, question, pattern, saved in [("remember that im allergic to shellfish", "is the prawn curry ok for me to eat", r"shellfish|allerg", r"shellfish"),
                                         ("remember that my car is a blue golf", "what car do i drive", r"golf", r"golf"),

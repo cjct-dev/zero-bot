@@ -6936,17 +6936,63 @@
   "turns": [
    "note that my car is a blue golf"
   ],
-  "must": [
-   "memory_save"
+  "must": [],
+  "must_not": [
+   "reminder",
+   "calendar_add"
   ],
-  "must_not": [],
   "checks": [
    {
-    "kind": "arg",
-    "tool": "memory_save",
-    "key": "text",
-    "has": [
-     "golf"
+    "kind": "either",
+    "of": [
+     [
+      {
+       "kind": "arg",
+       "tool": "memory_save",
+       "key": "text",
+       "has": [
+        "golf"
+       ]
+      },
+      {
+       "kind": "memory",
+       "has": "golf",
+       "lacks": []
+      },
+      {
+       "kind": "no_call",
+       "tool": "list"
+      }
+     ],
+     [
+      {
+       "kind": "arg",
+       "tool": "list",
+       "key": "items",
+       "has": [
+        "golf"
+       ]
+      },
+      {
+       "kind": "arg",
+       "tool": "list",
+       "key": "list",
+       "has": [
+        "note"
+       ]
+      },
+      {
+       "kind": "max_calls",
+       "tool": "list",
+       "n": 1
+      },
+      {
+       "kind": "memory_lacks",
+       "re": [
+        "golf"
+       ]
+      }
+     ]
     ]
    }
   ],
