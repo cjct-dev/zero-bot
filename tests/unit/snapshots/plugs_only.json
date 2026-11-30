@@ -16,7 +16,7 @@
         "type": "string"
       },
       "target": {
-        "description": "The device's name, exactly as listed. \"all\" means every device, for switching everything off or checking everything",
+        "description": "The device's name, exactly as listed. A name the user says that sounds like a listed one (speech is often misheard) is that one. \"all\" means every device, for switching everything off or checking everything",
         "enum": [
           "Bed heater",
           "Desk lamp",
