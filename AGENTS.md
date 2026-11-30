@@ -769,6 +769,13 @@ key, real audio), say so plainly rather than implying it was.
   live platforms"; a test of recall needs a question nothing live could answer. One of those runs also took the old
   note off alone with say "Corrected, your locker is number 24.": a list's remove goes through `claims_new`, with
   words of its own.
+- A longer list of tools moved behaviour that no new word was about. With the list tool in (22 tools), "can you
+  speak a bit louder" was answered "I can't change my voice volume" 6 runs in 8 (main 1), and "turn on the flaw
+  lamp" was asked about ("did you mean the floor lamp?") 5 in 8 (0.6.0 none), though the prompt already said to act
+  on a misheard word without asking. Each was fixed where it applies, in a few words: the device tool says it is the
+  device the assistant runs on, its volume how loud it speaks (8 in 8); smart_home's target, which said "exactly as
+  listed", says a name that sounds like a listed one is that one, to use without asking (7 in 8; without "use it
+  without asking", 6). Run the whole set, not only the neighbours, after adding a tool.
 
 **The loop**
 - Requests chained inside one run shared one budget of rounds and the last was silently
