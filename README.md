@@ -773,7 +773,7 @@ smart-home devices. Besides those above, the options are:
 |---|---|
 | `--ask-wav FILE.wav` | One spoken request: the recording (16-bit mono, 16 kHz) is transcribed by the service, as on the device |
 | `--steer "text"`, `--steer-wav FILE.wav` | With `--ask`, `--ask-wav` or `--chat`: add this while the first tool of the first request runs |
-| `--cancel-at-tool` | With `--ask`, `--ask-wav` or `--chat`: cancel the request, as **ESC** does, as its first tool starts |
+| `--at-tool MS:new\|esc[:text]` | With `--ask`, `--ask-wav` or `--chat`: MS ms after the first tool starts (0: as it starts), start a new conversation as **DEL** twice does (`new`) or cancel the request as **ESC** does (`esc`), then type `text` if given |
 | `--talk-over MS[+LATE][:text]`, `--talk-at start\|tool\|answer` | With `--ask`: hold the microphone open for a while during the request, as **TAB** does (with `+LATE`, the words arrive that much later, as when the app first connects to the phone) |
 | `--follow-ups "a\|b\|c"` | With `--ask`: send each of these as the previous answer begins, all inside one run |
 | `--cancel-at-answer` | With `--ask`: cancel the request, as **ESC** does, once its answer has begun |
