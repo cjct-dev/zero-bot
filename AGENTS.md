@@ -342,13 +342,13 @@ Things in that loop that exist for a reason; do not remove them without re-runni
   only the item whose words are the words said (a looser hit is asked about); clear needs a name. A result the say
   could not foresee (a list made new, a clear by part of a name, an item taken off that is not quite the one said,
   one already there) is left to the model; a remove whose say claims something new is refused as a cancel's is
-  (`claims_new`, with the list's own words "corrected", "replaced", "swapped"). Items are kept as memories are
-  (`clean_text`, `sensitive_number`, a new list's name too), with sizes: 300 bytes an item, 100 items a list and a
-  call, 20 lists, 16,000 bytes in all; a result reads out at most 1,500 bytes of items and counts the rest. An item
-  added, or a list made, while text from outside is in view (`consent::outside_in_view`, true for a request of a
-  cleared conversation too) is marked, and any result that reads it back (shown, taken off, unclear, a list named:
-  `read_out`, `name_of`) calls `consent::saw_untrusted_text()`, so a page's planted words steer nothing later
-  without the user's yes.
+  (`claims_new`, with the list's own words "corrected", "replaced", "swapped", and a list add earlier in the request
+  as its own maker: the other tools judge their says as before). Items are kept as memories are (`clean_text`,
+  `sensitive_number`, a new list's name too), with sizes: 300 bytes an item, 100 items a list and a call, 20 lists,
+  16,000 bytes in all; a result reads out at most 1,500 bytes of items and counts the rest. An item added, or a list
+  made, while text from outside is in view (`consent::outside_in_view`, true for a request of a cleared conversation
+  too) is marked, and any result that reads it back (shown, taken off, unclear, a list named: `read_out`, `name_of`)
+  calls `consent::saw_untrusted_text()`, so a page's planted words steer nothing later without the user's yes.
 - **Context notes** (`Agent::add_context`): something the user saw or heard without the model
   taking part (a timer's alarm, a reminder that went off) rides along with their next message,
   within ten minutes, so that "give it five more minutes" means something to the model.
@@ -1134,7 +1134,7 @@ and give its arrangement a frame in `App::shots_cards`. `offered` and `spec` are
 as it starts in a spoken request (section 4); a quick one leaves it empty. Then one
 line, `X(<name>)`, in `ZB_TOOLS` in `src/agent/tools/registry.cpp`, where the order is the order the
 model reads them in; nothing else changes (CMake builds every file in the folder). A tool that
-creates or moves records (as reminder's set, calendar_add, timer's start and list's add do) goes in `claims_new`'s
+creates or moves records (as reminder's set, calendar_add and timer's start do) goes in `claims_new`'s
 list in `tools/say_checks.cpp`, so that a cancel after it in the same request may say "instead". If
 it needs the screen or hardware, add a callback to `tools::Context` and an event in `AgentEvents`,
 set in `Agent::Turn::run` and handled in `App::wire_agent` through `uiq::post`. Honour `dry_run()`.

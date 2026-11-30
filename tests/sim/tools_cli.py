@@ -470,6 +470,8 @@ def run_all(root):
     # A list sent as its JSON text, as some services send a list inside a call, is that list.
     ok(li, "list", {"action": "add", "list": "to do", "items": '["Ring the plumber", "Book the MOT"]'},
        '"added":["Ring the plumber","Book the MOT"]')
+    for encoded, sent in (('[["Milk"]]', "a list"), ('["Milk", {"text": "Eggs"}]', "an object"), ('[true]', "true"), ('[null]', "null")):
+        error(li, "list", {"action": "add", "items": encoded}, "items must be a list of text; one entry is " + sent)   # as sent unencoded
     # A file damaged by hand is read as far as it holds lists, and written whole again by the next change.
     with open(li.dir + "/data/zero-bot/lists.json", "w") as fh:
         fh.write('[{"name": "Shopping", "items": [{"text": "Tea"}, {"text": 5}]}, {"items": []}, 7]')

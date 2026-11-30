@@ -434,6 +434,12 @@ CLAIMS = [
     ("Make a note of the time before you leave.", False),
     ("Lisbon is noted for its trams.", False),
     ("Noted for its trams, Lisbon is a hilly city.", False),
+    ("Noted for tomorrow.", True),                                         # second review of ZB-124
+    ("It's on your list.", True),
+    ("That's in your notes.", True),
+    ("I wrote it down.", True),
+    ("If you wrote it down somewhere, check your notes app.", False),
+    ("Have you written it down?", False),
     ("Lisbon is the capital of Portugal.", False),
     ("How long should the timer run for?", False),
     ("I can't send text messages, sorry. Would you like a reminder to text Marta?", False),
@@ -555,6 +561,22 @@ def say_list():
              "default": calls(new)}, ask="add eggs to the weekly shop")
     check(n + ": a list made new is for the model to say", len(r.requests) == 2 and r.answer.startswith("I've started") and
           '"new_list":true' in r.turns[0]["results"][0], r)
+    # An item taken off that is not quite the one said, and a list cleared by part of its name: the says were written
+    # before that was known, so the model reads the results (second review of ZB-124, E).
+    oat = ("list", {"action": "add", "items": ["Oat milk"], "say": "Added oat milk."})
+    milk = ("list", {"action": "remove", "list": "shopping", "items": ["milk"], "say": "Removed milk."})
+    r = run({"rules": [{"when": {"last": "tool"}, "reply": {"text": "Oat milk is off your shopping list."}}], "default": calls(oat, milk)},
+            ask="add oat milk, then take the milk off")
+    check(n + ": an item not quite the one said is for the model to say", len(r.requests) == 2 and
+          r.answer == "Oat milk is off your shopping list." and '"said":"milk"' in r.turns[0]["results"][1], r)
+    dog = ("list", {"action": "add", "list": "dog food", "items": ["Biscuits"], "say": "Added biscuits."})
+    food = ("list", {"action": "clear", "list": "food", "say": "Cleared your food list."})
+    r = run({"rules": [{"when": {"said": "dog food", "last": "user"}, "reply": calls(dog)},
+                       {"when": {"said": "clear", "last": "user"}, "reply": calls(food)},
+                       {"when": {"last": "tool"}, "reply": {"text": "Your Dog food list is clear."}}],
+             "default": {"text": "Lisbon."}}, said=["add biscuits to the dog food list", "clear the food list"])
+    check(n + ": a list cleared by part of its name is for the model to say", len(r.turns) == 2 and
+          r.turns[1]["answer"] == "Your Dog food list is clear." and '"named_as":"food"' in r.turns[1]["results"][0], r)
 
 
 @scenario

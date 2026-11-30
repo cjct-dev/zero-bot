@@ -77,9 +77,8 @@ std::string check_args(const json &props, json &args, std::vector<std::string> &
         } else if (type == "array") {   // a list of text (common.h's A); one text alone the tool takes as a list of one
             if (v.is_string()) {   // a list sent as its JSON text, as some services send a list inside a call, is that list
                 const json inner = util::parse_untrusted_json(v.get<std::string>());
-                auto text = [](const json &e) { return e.is_string() || e.is_number(); };
-                if (inner.is_array() && std::all_of(inner.begin(), inner.end(), text)) v = inner;
-                continue;
+                if (!inner.is_array()) continue;
+                v = inner;
             }
             if (!v.is_array()) return key + " must be a list of text, not " + sent_text(v);
             for (const json &e : v)

@@ -227,8 +227,9 @@ std::string items_arg(const json &a, std::vector<std::string> &out, bool adding)
     return "";
 }
 
-// Why `fresh` cannot go on list `name` (`made`: a new one), or "".
-std::string too_full(const std::vector<UserList> &lists, const std::string &name, bool made, const std::vector<ListItem> &fresh) {
+// Why `fresh` cannot go on list `name` (`made`: a new one; `shown`: its name as a result gives it, name_of), or "".
+std::string too_full(const std::vector<UserList> &lists, const std::string &name, const std::string &shown, bool made,
+                     const std::vector<ListItem> &fresh) {
     size_t bytes = 0, items = fresh.size();
     for (const ListItem &i : fresh) bytes += i.text.size();
     for (const UserList &l : lists)
@@ -240,7 +241,7 @@ std::string too_full(const std::vector<UserList> &lists, const std::string &name
         return "there are already " + std::to_string(kMaxLists) + " lists, the most there can be: " + what_there_is(lists) +
                ". Put it on one of them, or ask the user which list to clear";
     if (items > kMaxItems)
-        return "the " + name + " list would have " + std::to_string(items) + " items, and a list holds at most " +
+        return "the " + shown + " list would have " + std::to_string(items) + " items, and a list holds at most " +
                std::to_string(kMaxItems) + ". Ask the user which items to take off it first";
     if (bytes > kMaxBytes)
         return "the lists are full: this would make " + std::to_string(bytes) + " bytes of items, and they hold at most " +
@@ -275,9 +276,10 @@ std::string add(const json &a) {
         fresh.push_back({t, outside});
         added.push_back(t);
     }
-    if (const std::string full = too_full(lists, w.name, !w.list, fresh); !full.empty()) return fail(full);
+    const std::string shown = name_of(w);
+    if (const std::string full = too_full(lists, w.name, shown, !w.list, fresh); !full.empty()) return fail(full);
     Store::get().add_to_list(w.name, fresh, outside && !w.kept);   // the name of a list there from the start is the app's
-    json out = {{"list", name_of(w)}, {"added", added}, {"items_on_it", on_it.size()}};
+    json out = {{"list", shown}, {"added", added}, {"items_on_it", on_it.size()}};
     if (!w.kept) out["new_list"] = true;
     if (!there.empty()) out["already_on_it"] = there;
     return reply(out);
@@ -343,10 +345,14 @@ std::string remove(const json &a, Context &ctx) {
     std::vector<std::string> said;
     if (const std::string err = items_arg(a, said, false); !err.empty()) return fail(err);
     if (said.empty()) return fail("items is required for remove: which items to take off. To empty a whole list, use clear");
+    // An item put on a list earlier in this request lets the say speak of it, as the makers claims_new knows do; only
+    // here, so that the other tools' cancels and deletes judge their says exactly as before lists.
     static const std::regex more("\\b(corrected|replaced|swapped)\\b");
-    if (const std::string claim = claims_new(a, ctx, "removing takes items off a list and puts nothing on it",
-                                             "To change an item, send the add of the new one first and this remove after it, "
-                                             "in one reply; or send say naming only what was taken off", &more);
+    const bool added = std::find(ctx.worked.begin(), ctx.worked.end(), "list:add") != ctx.worked.end();
+    if (const std::string claim = added ? "" : claims_new(a, ctx, "removing takes items off a list and puts nothing on it",
+                                                          "To change an item, send the add of the new one first and this "
+                                                          "remove after it, in one reply; or send say naming only what was "
+                                                          "taken off", &more);
         !claim.empty())
         return fail(claim);
     const std::vector<UserList> lists = Store::get().lists();
@@ -400,7 +406,8 @@ std::string clear(const json &a) {
     if (!err.empty()) return fail(err);
     if (w.name.empty()) return fail("say which list to clear (list): " + what_there_is(lists));
     json out = {{"cleared", name_of(w)}, {"items_removed", Store::get().clear_list(w.name)}};
-    if (w.partial) out["named_as"] = str_arg(a, "list");   // only some of its name was said: the model says which went
+    // Only some of its name was said: the model says which went.
+    if (w.partial) out["named_as"] = util::truncate_utf8(clean_text(str_arg(a, "list")), kMaxName);
     return reply(out);
 }
 
