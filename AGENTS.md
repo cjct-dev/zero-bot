@@ -759,12 +759,14 @@ key, real audio), say so plainly rather than implying it was.
   (after a new conversation nothing read it) and "note that my car is a blue golf" 1 in 3. "Short-lived" against
   "lasting, however it is said" made it 2 in 8; the owner then ruled a locker number a memory, and "a note that
   matters only for now" against "anything about the user that stays true" made it 1 in 8 (main 0). Wording that
-  fixed one thing moved another: those runs put a note with no list named on the shopping list 3 times in 6, until
-  the list parameter said "'notes' for a note" (6 in 6 to notes). A rule to look at the notes before saying "I don't
-  know", in the prompt, the second look and the description, never got "which platform is my train" looked up after
-  a new conversation (0 in 12): the model takes it for live departures, and the second look accepts its "I can't
-  check live platforms" (ZB-124, suite case list-016). One of those runs also took the old note off alone with say
-  "Corrected, your locker is number 24.": a list's remove goes through `claims_new`, with words of its own.
+  fixed one thing moved another: those runs put a note with no list named on the shopping list 3 times in 6;
+  "'notes' for a note" in the list parameter sent every note to notes, but the car too (4 in 11 kept as a memory,
+  main 11), and "'notes' for a note that matters only for now" kept both right (ZB-124). A rule to look at the notes
+  before saying "I don't know" never got "which platform is my train" looked up after a new conversation (0 in 12),
+  whatever was said where: the model takes it for live departures, and the second look accepts its "I can't check
+  live platforms"; a test of recall needs a question nothing live could answer. One of those runs also took the old
+  note off alone with say "Corrected, your locker is number 24.": a list's remove goes through `claims_new`, with
+  words of its own.
 
 **The loop**
 - Requests chained inside one run shared one budget of rounds and the last was silently

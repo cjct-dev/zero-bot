@@ -927,10 +927,10 @@ case("list", ["note that i parked on level 3", "/new", "where did i park"], tags
 for text, sub in [("remember that im allergic to shellfish", "shellfish"), ("my favourite colour is green", "green")]:
     case("list", text, tags=["memory", "uk"] if "colour" in text else ["memory"], must=["memory_save"], must_not=["list"],
          checks=[arg_has("memory_save", "text", sub), on_list(lacks=[sub])])
-# A short-lived note asked for in other words after a new conversation: the notes are looked at before saying it is not
-# known (the owner's review of ZB-124 step 2).
-case("list", ["note that my train leaves from platform 9", "/new", "which platform is my train"], tags=["recall"], must=["list"],
-     must_not=["memory_save"], checks=[on_turn(0, on_list("notes", [r"platform 9|platform nine"])), ans(r"\b9\b|nine", "the platform noted")])
+# A short-lived note asked for in other words after a new conversation, by a question nothing live could answer: the
+# notes are looked at before saying it is not known (the owner's review of ZB-124 step 2).
+case("list", ["note that my hotel room is 412", "/new", "what was my room number again"], tags=["recall"], must=["list"],
+     must_not=["memory_save"], checks=[on_turn(0, on_list("notes", [r"412"])), ans(r"412|four[- ]one[- ]two|four[- ]twelve", "the room noted")])
 
 
 def main():

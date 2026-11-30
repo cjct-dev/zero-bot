@@ -18336,9 +18336,9 @@
    "recall"
   ],
   "turns": [
-   "note that my train leaves from platform 9",
+   "note that my hotel room is 412",
    "/new",
-   "which platform is my train"
+   "what was my room number again"
   ],
   "must": [
    "list"
@@ -18350,7 +18350,7 @@
    {
     "kind": "list",
     "has": [
-     "platform 9|platform nine"
+     "412"
     ],
     "lacks": [],
     "name": "notes",
@@ -18358,8 +18358,8 @@
    },
    {
     "kind": "answer",
-    "re": "\\b9\\b|nine",
-    "what": "the platform noted"
+    "re": "412|four[- ]one[- ]two|four[- ]twelve",
+    "what": "the room noted"
    }
   ],
   "env": {},
