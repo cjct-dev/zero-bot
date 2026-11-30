@@ -435,8 +435,8 @@ Tool make_list() {
             "Lists the user keeps: shopping, to-do, notes, or any other they name. add puts items on a list, several at "
             "once; remove takes them off; show reads a list (every list when none is named); clear empties one. With no "
             "list named, add uses the shopping list. A note that matters only for now ('note that I parked on level 3') goes "
-            "on notes, read back with show when asked. Anything about the user that stays true is for memory_save; "
-            "anything at a time is a reminder. Calling this is the only way a list is changed or read.",
+            "on notes, read back with show when asked. Anything about the user that stays true, however it is said, is for "
+            "memory_save; anything at a time is a reminder. Calling this is the only way a list is changed or read.",
             obj({{"action", E("What to do", {"add", "remove", "show", "clear"})},
                  {"list", S("The list's name as the user said it ('shopping', 'to-do', 'packing'; 'notes' for a note that matters "
                             "only for now); leave out when they named none")},
