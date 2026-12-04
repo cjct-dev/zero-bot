@@ -28,7 +28,8 @@
 // afterwards, and each service a web search asked, with what came of it and how long it took, so
 // that the services' order and deadlines can be set from the device's own figures (ZB-103). It
 // lives in ~/.cache/zero-bot/activity.log (mode 0600), at most about 256 kB plus one older file.
-// What the user said is not written, nor anything secret: tool arguments and results never carry
+// What the user said is not written as such, though a call's arguments often carry their words (a search's
+// query, a memory, a list item), nor anything secret: tool arguments and results never carry
 // passwords or tokens (the smart-home results are names and states only), and a search's line has
 // neither the query nor the answer.
 //

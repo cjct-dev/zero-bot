@@ -10,7 +10,7 @@
 //    One that says nothing answered at the device's address, or another device did, uses the
 //    words who_answered() below knows; no other error does.
 //  - Names that come from a device are untrusted: trimmed, control characters removed, capped
-//    at 40 characters.
+//    at 40 bytes.
 //  - Only device types on the driver's allow-list become things. Locks, garage doors, alarms,
 //    cameras, valves and cooking appliances are never exposed.
 //  - A driver opens a socket only when the shared layer calls it, and the shared layer never

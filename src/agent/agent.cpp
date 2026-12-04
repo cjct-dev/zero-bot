@@ -295,7 +295,8 @@ int Agent::absorb_inputs(bool first, unsigned long conversation, bool *spoken, s
         const std::string dropped = consent::user_spoke(text);
         // The time travels with each message rather than in the system prompt, so the prompt and
         // the earlier conversation stay byte-for-byte the same from call to call and the server can
-        // reuse its cached prefix. A prompt that changes every minute costs a second or two per call.
+        // reuse its cached prefix. A prompt that changes every minute misses that cache on every call: about
+        // 8 s to the first byte instead of under 1 s, when a test's path in the radio tool's text did it.
         const std::string stamp = "[" + util::format_time(time(nullptr), "%a %d %b %Y, %H:%M") + "] ";
         // Numeric dates are spelt out here, by rule, so that the day/month order and the year are
         // never left to the model's reading.
