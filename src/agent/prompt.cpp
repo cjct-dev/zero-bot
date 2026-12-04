@@ -151,7 +151,7 @@ std::string today(const Settings &s) {
     return p;
 }
 
-// What the user has asked to be remembered, each with the id memory_forget takes.
+// What the user has asked to be remembered, each with the id memory_delete takes.
 std::string remembered() {
     const auto memories = Store::get().memories();
     std::string p = "\n# What you remember about the user\n";

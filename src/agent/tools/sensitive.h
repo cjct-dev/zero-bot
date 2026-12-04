@@ -1,6 +1,7 @@
-// Card and ID numbers, which never leave the device in a search query (to a search service) or a memory (to the AI
-// service, with every request). One check, made by web_search before a search is sent and by memory_save before a
-// memory is saved. Definitions in sensitive.cpp.
+// Card and ID numbers, which never leave the device in a search query (to a search service), a memory (to the AI
+// service, with every request) or a list's item or name (to the AI service, when the list is read). One check, made by
+// web_search before a search is sent, by memory_save before a memory is saved and by list before an item is added or a
+// list is made. Definitions in sensitive.cpp.
 #pragma once
 #include <string>
 

@@ -3,9 +3,9 @@
 This file is for an AI coding agent (or a new developer) picking up Zero Bot. It explains what
 the app is, the hardware it runs on, how the code is laid out, how to build, test and deploy,
 and the mistakes already made so that they are not made again. `README.md` is the user-facing
-description; read it first. `docs/agent-architecture.html` has diagrams of the request loop
-(drawn before the November 2026 refactor: some of the names and files it cites have moved since;
-sections 3 and 4 here are current).
+description; read it first. `docs/playbook.md` explains how the assistant is built and why, with what was
+measured and what did not work; `docs/architecture.svg` shows it on one screen; `docs/tools/` has a page for each
+tool, and its `README.md` the rules they share.
 
 ## 1. What this is
 
@@ -174,9 +174,10 @@ written by hand; the app ships none and never writes it), and in `~/.local/share
 `first`, the clock time it was set for, so that it keeps that time when the zone changes; an alarm `"alarm":
 true`), `memory.json`, `lists.json` (each list by name with its items in the order added; an item added while
 text from outside was in view has `"outside": true`),
-`ir_learned.json`, `music_index.json`, `smarthome.json`, `search_usage.json` (web search's counts and
+`ir_learned.json`, `smarthome.json`, `search_usage.json` (web search's counts and
 allowances: no query, no key), and `conversations/` (saved with SPACE
-twice; diagnostic, temporary, see section 7).
+twice; diagnostic, temporary, see section 7); in `~/.cache/zero-bot/`: `music_index.json` (the music library's index)
+and `activity.log` (section 7).
 
 ## 4. How a request flows
 
@@ -264,8 +265,9 @@ Things in that loop that exist for a reason; do not remove them without re-runni
   the conversation, sent to the model or traced as the answer's first sentence. If their synthesis
   fails, the queue's one note per answer is shown even when the answer is then heard.
 - **The user's yes** (`src/agent/consent.h`, one rule for every action that waits for it): a
-  smart-home change that needs the user's yes (a thing with *Ask before switching on*, heating
-  outside 10 to 25 degrees, more than eight things, loud volume, after a web page or photo) makes
+  smart-home change that needs the user's yes (`needs_yes`: a thing with *Ask before switching on*, heating
+  outside 10 to 25 degrees or moved by more than 5, more than eight things but all the lights off, more than one
+  blind, a volume above 70, after a web page or photo) makes
   `home::execute` answer `CONFIRM: ...` and remember the change, through `consent::ask_first`. The
   app puts the question itself, word for word, in English (ZB-129: "Shall I turn on Bed heater?",
   the bare question, never its reason): `consent::put_question` gives the request's first action
@@ -322,7 +324,8 @@ Things in that loop that exist for a reason; do not remove them without re-runni
   carry words the user never sees; what ordinary text needs stays, and no more of it (a zero-width joiner
   or non-joiner only between two characters that show, as emoji and Persian need, one text or emoji
   style after a character, one ideographic variant after an ideograph, the three flags made of tags). Each
-  memory is at most 400 bytes and all of them 2,000 (bytes, since bytes are what is sent): a save past
+  memory the model saves is at most 400 bytes and all of them 2,000 (bytes, since bytes are what is sent; a memory
+  typed or edited in Settings is only trimmed, ZB-144): a save past
   that is refused with how full memory is and what to do (merge with `replace_id`, or ask the user
   which to forget); memories already past it stay, and a save that shortens them is let through. A
   memory, and a web search's query, holding a card number (an issuer's prefix and length, and Luhn), an
@@ -540,8 +543,8 @@ key, real audio), say so plainly rather than implying it was.
   the journal. `~/.cache/zero-bot/activity.log` on the device (`src/core/activity.cpp`) has every
   tool call with its arguments, result and duration, request by request, and each service a web search
   asked (`search tavily -> failing, HTTP 503 (412 ms)`, or `search (cache) -> ok`: the figures for the services'
-  order and deadlines, ZB-103); read it as root over ADB. It holds no words of the user's and no secrets; keep it
-  that way.
+  order and deadlines, ZB-103); read it as root over ADB. It holds no secrets and no transcript of what the user said, but a call's arguments
+  often carry the user's words (a search's query, a memory, a list item, a reminder's text); keep secrets out of it.
 - **Saved conversations**: SPACE twice on the chat screen writes the conversation so far, as the
   model saw it, to `/home/pi/.local/share/zero-bot/conversations/` (one JSON file per save, named
   by the time). Pull them as root, check the copy, and keep them out of the repository (they hold
@@ -849,8 +852,9 @@ key, real audio), say so plainly rather than implying it was.
   over the keys the first had saved. It also takes the step the page showed, and refuses, sending
   nothing, when the driver no longer asks for it. Shelly ended a password's trial when a pairing was refused, before
   that write: when the write failed, the record kept the old password with neither its refusal nor
-  a trial, and it was sent again. Every failed write of `smarthome.json` is reported
-  (`home::kNotSaved`), not lost.
+  a trial, and it was sent again. A failed write of `smarthome.json` that holds a credential's trial or refusal, or
+  a pairing, is reported (`home::kNotSaved`), not lost; the states saved after a change and a moved device's new
+  address are not yet (ZB-143).
 - A refusal is kept in memory for the rest of the run as well as in the file (`home::trial::refuse`,
   per credential): the file can fail to take it, and Tapo's transport remembers a refusal per plug
   only, so the account's other plugs, or another WiZ device, were sent the refused password or key
@@ -1147,7 +1151,8 @@ it needs the screen or hardware, add a callback to `tools::Context` and an event
 set in `Agent::Turn::run` and handled in `App::wire_agent` through `uiq::post`. Honour `dry_run()`.
 Test it with good, wrong and hostile arguments in `tests/sim/tools_cli.py` (offline tools) and add cases
 to `tests/agent/agent_eval.py`, including a neighbour that must not trigger it; `--schema` shows what the
-model will read. Document it in `README.md`.
+model will read. Document it in `README.md`, and give it a page in `docs/tools/` (the headings in
+`docs/tools/README.md`, "A page for a new tool") and a row in that page's list.
 
 **A setting.** Add the field to `Settings` (`src/core/settings.{h,cpp}`: member, `to_json`,
 `from_json`), a row in its section's function in `src/ui/settings_pages.cpp` (`assistant_rows`,

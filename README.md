@@ -369,8 +369,8 @@ day* and *Repeats* are rows on the event page).
 - **Finding one:** "when is Dad's birthday?" searches the coming year by name.
 - A yearly 29 February falls on the 28th in other years; a monthly 31st on the last day of
   shorter months.
-- Changing or deleting a repeating event changes the whole series. One-off events have to be in
-  the future when you add them by voice.
+- Changing or deleting a repeating event changes the whole series. A one-off event added by voice has to
+  be in the future, though a timed one may have started up to 12 hours ago and an all-day one may be today.
 
 ![Calendar](docs/screenshots/calendar.png) ![Editing an event](docs/screenshots/event.png) ![A birthday](docs/screenshots/event-birthday.png)
 
@@ -481,8 +481,8 @@ device directly: nothing goes through the makers' cloud services. Supported so f
   lights and thermostats that carry a HomeKit setup code. Zero Bot pairs with the accessory
   itself on your network, using the 8-digit setup code from its label, box or maker's app (or the
   text of its QR code); no Apple device, Apple account or internet connection is involved. It can
-  switch lights, plugs and switches, dim and colour lights, set heating targets and modes, move
-  blinds, set fan speeds, and read temperature, humidity, motion and door or window sensors.
+  switch lights, plugs and switches, dim and colour lights, set heating targets and switch heating on
+  and off, move blinds, and read temperature, humidity, motion and door or window sensors.
   Locks, garage doors, alarms, cameras, doorbells, valves and taps are never offered, even when a
   bridge has them; televisions, speakers and set-top boxes are left to their own drivers. An
   accessory has only one owner controller, so it is paired either with Zero Bot or with Apple Home,
@@ -510,7 +510,7 @@ device directly: nothing goes through the makers' cloud services. Supported so f
   (a Fire TV can change it, for example after a restart), Zero Bot checks once that the TV still
   accepts the pairing and then carries on with the new key; if it does not, it asks you to pair
   again. Amazon does not document this interface, so a Fire TV software update could change it.
-  Tested so far only against a simulated TV.
+  Tested on one Fire TV and against a simulated TV.
 - **Philips Hue**, through the Hue Bridge (the square bridge and the Hue Bridge Pro; the first,
   round bridge is not supported), over the bridge's own local interface: switch, dim and colour
   lights and set shades of white, switch Hue smart plugs, start scenes, and read the motion and
@@ -688,7 +688,8 @@ devices, with or without this app.
   Weather, currency and share-price lookups go to Open-Meteo, open.er-api.com and Yahoo Finance.
   Your home city's name also goes to Open-Meteo's place search once when it is set or changed, and nothing
   else with it: where the sun rises and sets there gives the scenes their dusk and night. Its coordinates and
-  time zone are kept in the settings file.
+  time zone are kept in the settings file. A place you ask the time of, or move the device's time zone to, goes to
+  the same place search, unless it is given as a time zone's name ("Europe/Paris").
 - Python runs in a [bubblewrap](https://github.com/containers/bubblewrap) sandbox with no
   network, no access to your files, a 20-second limit and a memory cap.
 - Reminders and timers only fire while the app is running.
@@ -702,7 +703,8 @@ a later version (and their files deleted from the device).
   what it was asked, what came back and how long it took, request by request, and each web search
   service it asked, with what came of it and how long it took (not what was searched for). It is always kept,
   readable only by your user, about 256 kB at most plus one older file. What you say is not
-  written to it, nor any password or token. Delete it whenever you like.
+  written to it as you said it, but what a tool was asked often carries your words: a web search's query, a
+  memory, a list item, a reminder's text. No password or token is written to it. Delete it whenever you like.
 - **Saved conversations**, `~/.local/share/zero-bot/conversations/`: only when you press **SPACE**
   twice quickly on the chat screen, the conversation so far is saved from its start, as the AI
   service saw it: what you said (with the time), each reply, and each tool the assistant used,
@@ -872,7 +874,12 @@ services. `tests/README.md` says what each test checks, and AGENTS.md section 6 
 
 ## Project layout
 
+How the assistant is built and why, with what was measured and what did not work, is in
+[docs/playbook.md](docs/playbook.md); each tool has a page in [docs/tools/](docs/tools/README.md). AGENTS.md is the
+guide for changing the code.
+
 ```
+docs/           the playbook, the architecture on one screen, a page per tool, screenshots
 src/agent/      the conversation loop and what it checks, prompt, tools (one file each in tools/), web search (search/: one
                 file per search service, the failover, the allowance and the cache), speech queue and service client
 src/core/       settings, calendar/reminder/timer/memory/list store, timers, music library, radio stations, utilities

@@ -4,6 +4,9 @@
 /.cache/
 /.tools/
 
+# The maintainer's private notes and plans: never published
+/.local-notes/
+
 # Local settings and anything that could hold credentials
 .env
 *.env

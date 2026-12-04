@@ -542,7 +542,7 @@ void Music::run_queue(int gen) {
 // One track's player, started with mtx_ held; the thread that feeds it, for an MP3 decoded here.
 std::thread Music::start_player(const std::string &path) {
     std::thread feeder;
-    // An MP3 is decoded here (libmpg123) and played by pacat, about 5 MB in all. ffplay
+    // An MP3 is decoded here (libmpg123) and played by pacat, about 8 MB in all. ffplay
     // held some 50 MB per track on a device with 350 MB: by the second track the system
     // was swapping, and the player stalled now and then (heard as skips, which the sound
     // graph never counted, since ffplay kept handing it silence). pacat goes through the
