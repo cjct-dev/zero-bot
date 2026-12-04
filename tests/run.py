@@ -1328,8 +1328,8 @@ def self_test():
           groups("tests/agent/suite/generate.py"))
     check("from_conversation.py: the loop test runs it", groups("tests/agent/suite/from_conversation.py") == ["cases", "scorer", "loop"],
           groups("tests/agent/suite/from_conversation.py"))
-    check("docs only", groups("docs/agent-architecture.html", "README.md", "AGENTS.md") == [],
-          groups("docs/agent-architecture.html", "README.md", "AGENTS.md"))
+    check("docs only", groups("docs/playbook.md", "README.md", "AGENTS.md") == [],
+          groups("docs/playbook.md", "README.md", "AGENTS.md"))
     check("a mock", groups("tests/mocks/kasa/mock_kasa.py") == ["kasa"])
     check("the tapo mock: tapo, and the loop tests that start it", groups("tests/mocks/mock_tapo.py") == ["loop", "tapo"],
           groups("tests/mocks/mock_tapo.py"))

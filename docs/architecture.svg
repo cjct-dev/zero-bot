@@ -1,0 +1,281 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" role="img" aria-labelledby="title desc">
+<title id="title">Zero Bot: how a request flows</title>
+<desc id="desc">One request from key to answer. On the device, the key reader and the recorder feed the UI thread, which draws the screen and hands typed text or a recording to the agent worker. The agent worker runs Agent::Turn: it absorbs the input (a recording is sent to speech to text), then runs rounds within a budget of eight model calls. Each round builds the messages, calls the model with the reply streamed, withdraws a draft the user steered, stops on a cancel or an error, gives a fast-mode draft a second look, judges the draft against the guards, releases what was held back, then either finishes the answer or runs the tools and goes round again. The answer goes to the screen through uiq::post and to speech sentence by sentence; the speech queue turns each sentence into audio through the AI service and plays it on the speaker. Tools run through tools::run, which checks the arguments against the tool's schema; results come back with an optional say confirmation, a question that waits for the user's yes (consent), and cards for the screen. Tools reach the search services, web data services, smart-home devices and TVs on the local network, the camera, the infrared transmitter and the state on disk. The AI service, one service over the internet, provides chat with tool calling, speech to text, text to speech and vision. Each box carries a tag naming its thread: UI, agent worker, speech, key reader, or recorder and music. Dashed boxes and arrows are outside the device, over the network.</desc>
+<defs>
+<style>
+text { font-family: -apple-system, "Segoe UI", "Helvetica Neue", Helvetica, Arial, "Noto Sans", "DejaVu Sans", sans-serif; font-size: 14px; fill: #1f2328; }
+.c { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace; }
+.b { font-weight: 700; }
+.s13 { font-size: 13px; }
+.s16 { font-size: 16px; }
+.s26 { font-size: 26px; }
+.m { fill: #59636e; }
+.mid { text-anchor: middle; }
+.end { text-anchor: end; }
+.bg { fill: #ffffff; }
+.box { fill: #f6f8fa; stroke-width: 2; }
+.sub { fill: #ffffff; stroke: #d0d7de; stroke-width: 1; }
+.hw { fill: #f6f8fa; stroke: #6e7781; stroke-width: 1.5; }
+.out { fill: #ffffff; stroke: #6e7781; stroke-width: 1.5; stroke-dasharray: 7 5; }
+.key { fill: none; stroke: #d0d7de; stroke-width: 1; }
+.ui { stroke: #0969da; }
+.agent { stroke: #8250df; }
+.speech { stroke: #1a7f37; }
+.keys { stroke: #9a6700; }
+.audio { stroke: #bf3989; }
+.f-ui { fill: #0969da; }
+.f-agent { fill: #8250df; }
+.f-speech { fill: #1a7f37; }
+.f-keys { fill: #9a6700; }
+.f-audio { fill: #bf3989; }
+.pt { fill: #ffffff; font-size: 13px; font-weight: 700; letter-spacing: 0.05em; text-anchor: middle; }
+.a { fill: none; stroke: #57606a; stroke-width: 1.6; }
+.net { stroke-dasharray: 6 4; }
+.head { fill: #57606a; }
+@media (prefers-color-scheme: dark) {
+  text { fill: #e6edf3; }
+  .m { fill: #9198a1; }
+  .bg { fill: #0d1117; }
+  .box { fill: #161b22; }
+  .sub { fill: #0d1117; stroke: #3d444d; }
+  .hw { fill: #161b22; stroke: #8b949e; }
+  .out { fill: #0d1117; stroke: #8b949e; }
+  .key { stroke: #3d444d; }
+  .ui { stroke: #4493f8; }
+  .agent { stroke: #a371f7; }
+  .speech { stroke: #3fb950; }
+  .keys { stroke: #d29922; }
+  .audio { stroke: #db61a2; }
+  .f-ui { fill: #4493f8; }
+  .f-agent { fill: #a371f7; }
+  .f-speech { fill: #3fb950; }
+  .f-keys { fill: #d29922; }
+  .f-audio { fill: #db61a2; }
+  .pt { fill: #0d1117; }
+  .a { stroke: #8b949e; }
+  .head { fill: #8b949e; }
+}
+</style>
+<marker id="ah" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto">
+  <path class="head" d="M0,0 L10,5 L0,10 z"/>
+</marker>
+</defs>
+
+<rect class="bg" x="0" y="0" width="1600" height="900"/>
+
+<!-- Header -->
+<text class="s26 b" x="20" y="44">Zero Bot: how a request flows</text>
+<text class="m" x="20" y="68">One request, from key to answer, as the code runs it. The names are the code's; the detail is in docs/playbook.md.</text>
+
+<!-- Key: threads and line styles -->
+<rect class="key" x="860" y="86" width="720" height="98" rx="8"/>
+<text x="876" y="109"><tspan class="b">Threads</tspan><tspan class="m s13" dx="8">the tag on a box names the thread it runs on</tspan></text>
+<rect class="f-ui" x="876" y="122" width="36" height="20" rx="10"/><text class="pt" x="894" y="137">UI</text>
+<text class="s13" x="920" y="137">UI thread (LVGL)</text>
+<rect class="f-agent" x="1054" y="122" width="64" height="20" rx="10"/><text class="pt" x="1086" y="137">AGENT</text>
+<text class="s13" x="1126" y="137">agent worker</text>
+<rect class="f-speech" x="1236" y="122" width="72" height="20" rx="10"/><text class="pt" x="1272" y="137">SPEECH</text>
+<text class="s13" x="1316" y="137">speech</text>
+<rect class="out" x="1392" y="124" width="30" height="16" rx="3"/>
+<text class="s13" x="1430" y="137">outside the device</text>
+<rect class="f-keys" x="876" y="154" width="54" height="20" rx="10"/><text class="pt" x="903" y="169">KEYS</text>
+<text class="s13" x="938" y="169">key reader</text>
+<rect class="f-audio" x="1036" y="154" width="64" height="20" rx="10"/><text class="pt" x="1068" y="169">AUDIO</text>
+<text class="s13" x="1108" y="169">recorder, music</text>
+<path class="a" d="M1236,164 H1272" marker-end="url(#ah)"/>
+<text class="s13" x="1280" y="169">on the device</text>
+<path class="a net" d="M1392,164 H1428" marker-end="url(#ah)"/>
+<text class="s13" x="1436" y="169">over the network</text>
+
+<!-- UI thread -->
+<rect class="box ui" x="20" y="86" width="270" height="98" rx="8"/>
+<rect class="f-ui" x="244" y="76" width="36" height="20" rx="10"/><text class="pt" x="262" y="91">UI</text>
+<text class="b" x="36" y="110">UI thread</text>
+<text class="c" x="36" y="132">App::handle_key</text>
+<text class="s13" x="36" y="152">TAB: microphone · ESC: cancel</text>
+<text class="s13 c" x="36" y="172">submit_audio, submit_text</text>
+
+<!-- Screen -->
+<rect class="box ui" x="320" y="86" width="510" height="98" rx="8"/>
+<rect class="f-ui" x="784" y="76" width="36" height="20" rx="10"/><text class="pt" x="802" y="91">UI</text>
+<text x="336" y="110"><tspan class="b">Screen</tspan><tspan class="m s13" dx="8">320 × 170 · drawn by the UI thread only</tspan></text>
+<rect class="sub" x="336" y="122" width="150" height="52" rx="5"/>
+<text class="c b" x="346" y="143">chat_view</text>
+<text class="s13" x="346" y="164">the answer</text>
+<rect class="sub" x="500" y="122" width="150" height="52" rx="5"/>
+<text class="c b" x="510" y="143">card_view</text>
+<text class="s13" x="510" y="164">a result's card</text>
+<rect class="sub" x="664" y="122" width="150" height="52" rx="5"/>
+<text class="c b" x="674" y="143">AlarmView</text>
+<text class="s13" x="674" y="164">the alarm banner</text>
+<path class="a" d="M290,132 H320" marker-end="url(#ah)"/>
+
+<!-- Key reader, recorder and their hardware -->
+<rect class="box keys" x="20" y="224" width="127" height="70" rx="8"/>
+<rect class="f-keys" x="83" y="214" width="54" height="20" rx="10"/><text class="pt" x="110" y="229">KEYS</text>
+<text class="b" x="32" y="252">Key reader</text>
+<text class="s13 c" x="32" y="270">input::start</text>
+<text class="s13" x="32" y="286">auto-repeat</text>
+<rect class="box audio" x="163" y="224" width="127" height="70" rx="8"/>
+<rect class="f-audio" x="217" y="214" width="63" height="20" rx="10"/><text class="pt" x="248.5" y="229">AUDIO</text>
+<text class="b" x="175" y="252">Recorder</text>
+<text class="s13 c" x="175" y="270">pw-cat</text>
+<text class="s13" x="175" y="286">built-in mic</text>
+<rect class="hw" x="20" y="324" width="127" height="36" rx="6"/>
+<text class="mid" x="83.5" y="347">Keyboard</text>
+<rect class="hw" x="163" y="324" width="127" height="36" rx="6"/>
+<text class="mid" x="226.5" y="347">Microphone</text>
+<path class="a" d="M50,324 V294" marker-end="url(#ah)"/>
+<path class="a" d="M193,324 V294" marker-end="url(#ah)"/>
+<path class="a" d="M50,224 V184" marker-end="url(#ah)"/>
+<path class="a" d="M193,224 V184" marker-end="url(#ah)"/>
+
+<!-- The UI thread's own work -->
+<rect class="box ui" x="20" y="410" width="270" height="84" rx="8"/>
+<rect class="f-ui" x="244" y="400" width="36" height="20" rx="10"/><text class="pt" x="262" y="415">UI</text>
+<text class="c b" x="36" y="436">App::periodic</text>
+<text class="s13" x="36" y="456">timers, reminders, the alarm</text>
+<text class="s13" x="36" y="474">the screen dims and wakes</text>
+
+<!-- Music -->
+<rect class="box audio" x="20" y="560" width="270" height="110" rx="8"/>
+<rect class="f-audio" x="217" y="550" width="63" height="20" rx="10"/><text class="pt" x="248.5" y="565">AUDIO</text>
+<text class="b" x="36" y="586">Music player</text>
+<text class="s13 c" x="36" y="606">audio::Music</text>
+<text class="s13" x="36" y="624">songs and radio streams</text>
+<text class="s13" x="36" y="642">started by the music, radio tools</text>
+<text class="s13" x="36" y="660">held while an answer is heard</text>
+<path class="a" d="M155,670 V762" marker-end="url(#ah)"/>
+
+<!-- Speaker -->
+<rect class="hw" x="20" y="762" width="270" height="88" rx="6"/>
+<text class="b" x="36" y="790">Speaker</text>
+<text class="s13" x="36" y="810">speech: pw-cat</text>
+<text class="s13" x="36" y="828">music: pacat, or ffplay</text>
+
+<!-- Agent::Turn -->
+<rect class="box agent" x="320" y="214" width="510" height="430" rx="8"/>
+<rect class="f-agent" x="756" y="204" width="64" height="20" rx="10"/><text class="pt" x="788" y="219">AGENT</text>
+<text x="336" y="240"><tspan class="c b s16">Agent::Turn</tspan><tspan class="m s13" dx="8">the request loop, one request at a time</tspan></text>
+<rect class="sub" x="336" y="252" width="478" height="46" rx="5"/>
+<text class="c b" x="352" y="271">absorb_inputs</text>
+<text class="s13" x="352" y="290">typed text; a recording goes to speech to text first</text>
+<path class="a" d="M290,172 H305 V275 H336" marker-end="url(#ah)"/>
+<path class="a" d="M575,214 V184" marker-end="url(#ah)"/>
+<text class="s13 m" x="585" y="204">uiq::post: answer, tool, cards</text>
+<path class="a" d="M575,298 V314" marker-end="url(#ah)"/>
+
+<rect class="sub" x="336" y="314" width="478" height="300" rx="5"/>
+<text x="352" y="335"><tspan class="b">Each round</tspan><tspan class="c" dx="8">one_round</tspan></text>
+<text class="s13 m end" x="802" y="335">budget: kMaxRounds = 8 calls</text>
+<text class="c" x="356" y="360">messages_for</text><text class="s13" x="530" y="360">prompt, conversation, notes</text>
+<text class="c" x="356" y="384">call_model</text><text class="s13" x="530" y="384">the reply, streamed</text>
+<text class="c" x="356" y="408">withdraw_if_steered</text><text class="s13" x="530" y="408">the user said more: ask again</text>
+<text class="c" x="356" y="432">cut_short</text><text class="s13" x="530" y="432">cancelled, or talked over</text>
+<text class="c" x="356" y="456">on_error</text><text class="s13" x="530" y="456">the service failed: say so</text>
+<text class="c" x="356" y="480">second_look</text><text class="s13" x="530" y="480">fast mode: a no-tool draft checked</text>
+<text class="c" x="356" y="504">judge_draft</text><text class="s13" x="530" y="504">a claim no tool backs; empty reply</text>
+<text class="c" x="356" y="528">release_held</text><text class="s13" x="530" y="528">what was held back is spoken</text>
+<path class="a" d="M458,532 V544" marker-end="url(#ah)"/>
+<path class="a" d="M694,532 V544" marker-end="url(#ah)"/>
+<rect class="sub" x="352" y="544" width="212" height="60" rx="5"/>
+<text class="c b" x="364" y="563">finish_answer</text>
+<text class="s13" x="364" y="580">the rest, then the app's</text>
+<text class="s13" x="364" y="597">question; then the cards</text>
+<rect class="sub" x="588" y="544" width="212" height="60" rx="5"/>
+<text class="c b" x="600" y="563">run_tools</text>
+<text class="s13" x="600" y="580">each call: <tspan class="c">tools::run</tspan></text>
+<text class="s13" x="600" y="597">or <tspan class="c">answer_confirmed</tspan></text>
+<path class="a" d="M694,604 V624 H328 V354 H352" marker-end="url(#ah)"/>
+<text class="s13 m" x="420" y="639">tool results: the next round</text>
+
+<!-- Tool layer -->
+<rect class="box agent" x="860" y="214" width="410" height="430" rx="8"/>
+<rect class="f-agent" x="1196" y="204" width="64" height="20" rx="10"/><text class="pt" x="1228" y="219">AGENT</text>
+<text x="876" y="240"><tspan class="b s16">Tool layer</tspan><tspan class="m s13" dx="8">on the agent worker</tspan></text>
+<rect class="sub" x="876" y="252" width="378" height="66" rx="5"/>
+<text class="c b" x="892" y="271">tools::run</text>
+<text class="s13" x="892" y="290">arguments checked against the tool's schema</text>
+<text class="s13" x="892" y="308">a failure: ERROR: what was wrong. What to do</text>
+<path class="a" d="M800,562 H845 V284 H876" marker-end="url(#ah)"/>
+<path class="a" d="M1065,318 V336" marker-end="url(#ah)"/>
+<rect class="sub" x="876" y="336" width="378" height="150" rx="5"/>
+<text x="892" y="358"><tspan class="b">The tool</tspan><tspan class="m s13" dx="8">one file each; registry.cpp lists them</tspan></text>
+<text class="s13" x="892" y="382">timer, reminder, calendar, memory, list,</text>
+<text class="s13" x="892" y="400">weather, web_search, look, music, radio,</text>
+<text class="s13" x="892" y="418">smart_home, tv_remote, device, and more</text>
+<text class="s13" x="892" y="446">a slow one first says its holding line</text>
+<text class="s13" x="892" y="464">ESC reaches it through <tspan class="c">ctx.cancel</tspan></text>
+<path class="a" d="M1065,486 V542" marker-end="url(#ah)"/>
+<rect class="sub" x="876" y="542" width="378" height="28" rx="5"/>
+<text class="c b" x="892" y="561">say</text><text class="s13" x="968" y="561">a confirmation, spoken as it is</text>
+<rect class="sub" x="876" y="574" width="378" height="28" rx="5"/>
+<text class="c b" x="892" y="593">consent</text><text class="s13" x="968" y="593">the user's yes; text from outside</text>
+<rect class="sub" x="876" y="606" width="378" height="28" rx="5"/>
+<text class="c b" x="892" y="625">cards</text><text class="s13" x="968" y="625">shown after the answer</text>
+<path class="a" d="M876,590 H800" marker-end="url(#ah)"/>
+
+<!-- What the tools reach -->
+<path class="a" d="M1254,411 H1282 M1282,256 V648"/>
+<rect class="out" x="1300" y="214" width="280" height="84" rx="8"/>
+<text class="b" x="1316" y="238">Search services</text>
+<text class="s13" x="1316" y="258">asked in the user's order,</text>
+<text class="s13" x="1316" y="276">the next one if one fails</text>
+<path class="a net" d="M1282,256 H1300" marker-end="url(#ah)"/>
+<rect class="out" x="1300" y="312" width="280" height="84" rx="8"/>
+<text class="b" x="1316" y="336">Web data services</text>
+<text class="s13" x="1316" y="356">weather, exchange rates,</text>
+<text class="s13" x="1316" y="374">share prices, place search</text>
+<path class="a net" d="M1282,354 H1300" marker-end="url(#ah)"/>
+<rect class="out" x="1300" y="410" width="280" height="84" rx="8"/>
+<text class="b" x="1316" y="434">Smart-home devices, TVs</text>
+<text class="s13" x="1316" y="454">on the local network:</text>
+<text class="s13" x="1316" y="472"><tspan class="c">home::execute</tspan>, a driver each</text>
+<path class="a net" d="M1282,452 H1300" marker-end="url(#ah)"/>
+<rect class="hw" x="1300" y="508" width="280" height="84" rx="8"/>
+<text class="b" x="1316" y="532">Camera, infrared</text>
+<text class="s13" x="1316" y="552">look: a photo (rpicam-jpeg)</text>
+<text class="s13" x="1316" y="570">tv_remote: infrared to the TV</text>
+<path class="a" d="M1282,550 H1300" marker-end="url(#ah)"/>
+<rect class="hw" x="1300" y="606" width="280" height="84" rx="8"/>
+<text class="b" x="1316" y="630">State on disk</text>
+<text class="s13" x="1316" y="650">settings, calendar, reminders,</text>
+<text class="s13" x="1316" y="668">memory, lists, smart home</text>
+<path class="a" d="M1282,648 H1300" marker-end="url(#ah)"/>
+
+<!-- To speech and to the AI service -->
+<path class="a" d="M450,644 V740" marker-end="url(#ah)"/>
+<text class="s13 c" x="460" y="686">to_speech</text>
+<text class="s13" x="460" y="704">each sentence, if heard</text>
+<path class="a net" d="M740,644 V740" marker-end="url(#ah)"/>
+<text class="s13" x="752" y="686">chat (call_model, second_look);</text>
+<text class="s13" x="752" y="704">speech to text (absorb_inputs)</text>
+<path class="a net" d="M1160,644 V740" marker-end="url(#ah)"/>
+<text class="s13" x="1172" y="696">vision (look)</text>
+
+<!-- Speech -->
+<rect class="box speech" x="320" y="740" width="260" height="132" rx="8"/>
+<rect class="f-speech" x="498" y="730" width="72" height="20" rx="10"/><text class="pt" x="534" y="745">SPEECH</text>
+<text class="c b" x="336" y="768">SpeechQueue</text>
+<text class="s13" x="336" y="790">sentence by sentence:</text>
+<text class="s13" x="336" y="808">text to speech, then played</text>
+<text class="s13" x="336" y="826">TAB stops it</text>
+<text class="s13" x="336" y="844">music waits for it to end</text>
+<path class="a" d="M320,806 H290" marker-end="url(#ah)"/>
+<path class="a net" d="M580,806 H610" marker-end="url(#ah)"/>
+
+<!-- The AI service -->
+<rect class="out" x="610" y="740" width="970" height="132" rx="8"/>
+<text x="630" y="768"><tspan class="b s16">The AI service</tspan><tspan class="m" dx="8">over the internet: one address and one key, set in Settings</tspan></text>
+<rect class="sub" x="630" y="784" width="250" height="30" rx="15"/>
+<text class="mid" x="755" y="804">chat with tool calling, streamed</text>
+<rect class="sub" x="894" y="784" width="128" height="30" rx="15"/>
+<text class="mid" x="958" y="804">speech to text</text>
+<rect class="sub" x="1036" y="784" width="128" height="30" rx="15"/>
+<text class="mid" x="1100" y="804">text to speech</text>
+<rect class="sub" x="1178" y="784" width="74" height="30" rx="15"/>
+<text class="mid" x="1215" y="804">vision</text>
+<text class="s13 m" x="630" y="840">Online only: without a network there is no answer, by design.</text>
+<text class="s13 m" x="630" y="860">Sent again by itself only when that is safe (<tspan class="c">http::send_retrying</tspan>).</text>
+</svg>
