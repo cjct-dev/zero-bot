@@ -150,12 +150,24 @@ this, and nothing the model words counts as asking. AGENTS.md section 4 has the 
 
 ## Text from outside
 
-A web page, a photo and a list item put there while such text was in view can carry words that read like instructions.
-`web_search` and `look` call `consent::saw_untrusted_text()` as they hand such text to the model; `list` calls it when
-it reads back an item or a list that is marked. From then on every smart-home change and every memory needs the user's yes, for
-as long as the model can still see that text: until the conversation is cleared, or trimmed past it. An item added to a
-list, or a list made, while such text is in view (`consent::outside_in_view`) is marked `"outside": true` in the file,
-so its words steer nothing later without a yes either.
+A web page, a photo, and whatever was kept while such text was in view can carry words that read like instructions.
+`web_search` and `look` call `consent::saw_untrusted_text()` as they hand such text to the model. From then on every
+smart-home change and every memory needs the user's yes, for as long as the model can still see that text: until the
+conversation is cleared, or trimmed past it.
+
+What the model keeps while such text is in view (`consent::outside_in_view`) is marked `"outside": true` in its file: a
+list item or a list made ([list](list.md)), a calendar event made or changed ([calendar_add](calendar_add.md),
+[calendar_update](calendar_update.md)), a reminder set ([reminder](reminder.md)), a timer started or given more time
+([timer](timer.md)). Nothing takes a mark off: not a later change by the model, nor an edit in Settings, since the user
+may not have read the notes the page put there. Every result that reads a marked record's words back calls
+`consent::saw_untrusted_text()` again: a list or an item named, an event in any calendar result (`event_json`), a
+reminder in a list (`reminder_json`), a timer's label in any timer result, an error included (`label_of` in
+`src/core/timers.cpp`, through `timers::ToolEnv`). So does a marked reminder, timer or event alert going off: its note
+rides with the user's next message (`Agent::add_context`, given the mark), and from that message on what the model sees
+holds text from outside. A reminder a page set therefore steers nothing after the conversation that read the page
+without the user's yes. The mark is never shown to the model: results read the same, marked or not. The device's
+status reads the Wi-Fi network's name back the same way when the device is not on a network the user has set up for
+the smart home ([device](device.md#safety-and-privacy)): a hotel's name is someone else's words.
 
 ## Sensitive numbers
 
@@ -171,9 +183,10 @@ What the model has kept goes through `tools::clean_text` (`common.h`), as do sho
 characters that show as nothing (zero-width spaces, bidirectional marks, Unicode's tag characters) go, since they could
 carry words the user never sees. What ordinary text needs stays: a zero-width joiner between two characters that show,
 as emoji and Persian need, one text or emoji style after a character, the flags made of tags. Memories, list items and
-list names, calendar titles and notes and reminder texts as the model saves them, and the names of places and shares and
-a search result's title and source all pass through it. A memory or event typed in Settings is only trimmed (ZB-144).
-A search result's own text and the `look` tool's answer reach the model as they came, cut to length.
+list names, calendar titles and notes, reminder texts and timer labels as the model saves them, the names of places and
+shares, a search result's title and source, and the name of the Wi-Fi network in the device's status all pass through
+it. A memory or event typed in Settings is only trimmed (ZB-144). A search result's own text and the `look` tool's
+answer reach the model as they came, cut to length.
 
 ## Cards
 

@@ -13,8 +13,11 @@ namespace tools {
 
 // "repeat" into out; "weekdays" only where it is offered (a reminder's, not an event's)
 bool repeat_arg(const json &a, std::string &out, std::string &err, bool weekdays = false);
-json event_json(const CalEvent &e);                                   // an event or one occurrence, for the model
-json reminder_json(const Reminder &r);                                // a reminder or one time it comes round
+// An event or one occurrence, and a reminder or one time it comes round, for the model. One made or changed while text
+// from outside was in view (CalEvent::outside, Reminder::outside) makes what the model sees hold text from outside
+// again (agent/consent.h): its words may be a web page's.
+json event_json(const CalEvent &e);
+json reminder_json(const Reminder &r);
 bool event_text_args(const json &a, CalEvent &e, std::string &err);   // title, notes and alert lead time
 bool in_the_past(const CalEvent &e);                                  // a one-off event that has gone by
 std::string past_error();                                             // the error that says so

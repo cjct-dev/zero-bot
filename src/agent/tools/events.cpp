@@ -2,6 +2,7 @@
 #include "agent/tools/events.h"
 #include "agent/tools/common.h"
 
+#include "agent/consent.h"
 #include "core/store.h"
 
 namespace tools {
@@ -31,6 +32,7 @@ bool repeat_arg(const json &a, std::string &out, std::string &err, bool weekdays
 
 // `e` is either a stored event (start = its first time) or one occurrence from events_between.
 json event_json(const CalEvent &e) {
+    if (e.outside) consent::saw_untrusted_text();
     const char *fmt = e.all_day ? "%A %Y-%m-%d" : "%A %Y-%m-%d %H:%M";
     json j = {{"id", e.id}, {"title", e.title}};
     time_t shown = e.start;
@@ -62,6 +64,7 @@ json event_json(const CalEvent &e) {
 
 // A reminder, or one time a repeating one comes round (Store::reminders_between), for the model.
 json reminder_json(const Reminder &r) {
+    if (r.outside) consent::saw_untrusted_text();
     json j = {{"id", r.id}, {"text", r.text}, {"due", util::format_time(r.due, "%A %Y-%m-%d %H:%M")}};
     if (!r.repeat.empty()) j["repeats"] = r.repeat;
     if (r.alarm) j["alarm"] = true;

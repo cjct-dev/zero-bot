@@ -636,8 +636,10 @@ is heard twice.
 
 **What.** `web_search` and `look` mark that text from outside (a web page, what a photo shows) is now in what the model
 sees. From then on every smart-home change and every memory saved or forgotten needs the user's yes, for as long as
-that text is in the context: until the conversation is cleared or trimmed past the message it came with. A list item
-added while such text is in view is marked, and reading it back marks the conversation again. A request still under way
+that text is in the context: until the conversation is cleared or trimmed past the message it came with. A list item,
+a calendar event, a reminder or a timer made (an event or a timer also changed) while such text is in view is marked,
+and reading it back marks the conversation again: in a tool's result, or as the note a reminder, an alert or a timer's
+alarm adds to the user's next message when it goes off (ZB-140). A request still under way
 when the conversation is cleared changes and remembers nothing more until the user speaks again (ZB-127). See
 [text from outside](tools/README.md#text-from-outside).
 
@@ -646,7 +648,10 @@ system prompt of every later request, so a memory a page planted would steer all
 open-source agent worked that way: a file that shapes its prompt was rewritten from outside and became the attacker's
 control channel. "No" after a web page holds however long the model waits before asking again.
 
-**Where.** `consent::saw_untrusted_text`, `outside_reason`, `outside_in_view`, `context_kept`, `conversation_reset`.
+**Where.** `consent::saw_untrusted_text`, `outside_reason`, `outside_in_view`, `context_kept`, `conversation_reset`;
+the marks: `ListItem::outside`, `CalEvent::outside`, `Reminder::outside` (`src/core/store.h`), read back by `read_out`
+and `name_of` (list.cpp), `event_json` and `reminder_json` (events.cpp), `label_of` (timers.cpp) and
+`Agent::add_context`.
 
 ### 4.3 What is kept, and its size
 

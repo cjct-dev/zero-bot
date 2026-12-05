@@ -44,8 +44,11 @@ card.
 - **status** builds a JSON object: `volume_percent`, `brightness_percent`, `spoken_replies`, `timezone` (the one set,
   or the system's), `battery_percent` when the fuel gauge gives a reading (`power::battery()`, the bq27220's `capacity`),
   and `wifi` when the device is connected (`net_status::wifi(4000)`). The Wi-Fi line is Network Manager's own list,
-  `nmcli -t -f ACTIVE,SSID,SIGNAL dev wifi list --rescan no`, with a 4 s limit: the row of the network it is on, as
-  `NAME:SIGNAL`.
+  `nmcli -t -f ACTIVE,SSID,SIGNAL dev wifi list --rescan no`, with a 4 s limit: the row of the network it is on, split
+  at the colons nmcli does not escape (`net_status::parse_wifi`: a `\:` in a name is the name's own). The model reads it
+  as `{"network": NAME, "signal_percent": SIGNAL}` (`wifi_json`): the name cleaned with `clean_text` and capped at 32
+  bytes, the signal only when it is a number; off the user's own networks the name counts as text from outside
+  ([below](#safety-and-privacy)).
 - **volume** clamps the value to 0 to 100 (`num_arg` takes finite numbers only, `clamp_int` brings them into range), saves it with
   `Settings::update`, then sets the output with `audio::set_volume`: `wpctl set-volume @DEFAULT_AUDIO_SINK@`, a 3 s limit.
   That is the volume of the default output, so speech, music and the radio all follow it.
@@ -64,7 +67,7 @@ subprocesses never hold up the screen. It reads nothing from the internet.
 
 | Call | Result |
 |---|---|
-| `{"setting": "status"}` | `{"battery_percent":82,"brightness_percent":60,"spoken_replies":true,"timezone":"Europe/London","volume_percent":70,"wifi":"ExampleNet:78"}` |
+| `{"setting": "status"}` | `{"battery_percent":82,"brightness_percent":60,"spoken_replies":true,"timezone":"Europe/London","volume_percent":70,"wifi":{"network":"ExampleNet","signal_percent":78}}` |
 | `{"setting": "volume", "value": 40}` | `volume set to 40%` |
 | `{"setting": "volume", "value": 1e300}` | `volume set to 100%` |
 | `{"setting": "brightness", "value": 2}` | `brightness set to 5%` |
@@ -85,9 +88,19 @@ Wrong types are refused before the tool runs ([argument checks](README.md#argume
 
 ## Safety and privacy
 
-Nothing beyond the shared rules. The Wi-Fi line carries the name of the network the device is on (a Wi-Fi name is at
-most 32 bytes), which goes to the AI service only when the user asks for the status. It is passed as Network Manager
-prints it, not cleaned and not counted as text from outside, though a hotel's network name is someone else's text.
+The Wi-Fi line carries the name of the network the device is on, which goes to the AI service only when the user asks
+for the status. On a hotel's or a café's network that name is someone else's words, so it is cleaned as kept text is
+(`clean_text`: control characters as spaces, characters that show as nothing gone), capped at 32 bytes (the most a
+Wi-Fi name can be), and given on its own, as a JSON string, apart from the signal (ZB-140).
+
+Off the user's own networks it is also read back as text from outside (`consent::saw_untrusted_text`,
+[text from outside](README.md#text-from-outside)): when the network the device is on now (`home::network_now`, the
+smart-home layer's own look, cached a few seconds) is not one the user has set up for the smart home (no saved entry
+for it, `home::scanned`), or the device is on a phone's tether. A hotel's or a café's name then puts every smart-home
+change, memory and list item after it under the user's yes for as long as the model can see it; memories and lists are
+kept on any network, so a smart home's absence there is no protection. On a network the user has set up, the name is
+the user's own and is not marked, or every status read at home would make every change after it ask (ZB-140, the
+coordinator's refinement after review).
 
 ## Tests
 
@@ -95,7 +108,15 @@ Offline, `tests/sim/tools_cli.py`:
 
 - the status holds `volume_percent`; a volume of 1e300 is 100%; `"nan"` is refused; a brightness of 2 is 5%;
   `spoken_replies` without `on` is refused; an unknown setting (`wifi`) is refused;
+- the status with a stand-in `nmcli` on the path whose network's name holds an escaped colon, a zero-width space, a
+  control character and more than 32 bytes: the name comes out cleaned and capped, the signal as a number;
 - the runner's boolean rule on this tool: `"perhaps"` refused, `"no"` and `1` taken as meant.
+
+Offline, `tests/unit/core_test.cpp`, `test_wifi_list`: nmcli's rows read, escaped colons and backslashes included.
+
+Offline, `tests/sim/agent_loop_test.py`, `wifi_name_off_the_users_network`: with a stand-in `nmcli`, a status read on a
+network the user has not set up makes the memory asked for next wait for the user's yes; on the user's own network (the
+stand-in network saved with a home) it is saved at once.
 
 Live:
 

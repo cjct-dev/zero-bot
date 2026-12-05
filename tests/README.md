@@ -91,7 +91,9 @@ pictures made wrong on purpose.
 - `timers_test.cpp`: the timer tool, storage, the countdown, the alarm, its player against a stand-in `pw-cat`, and
   reminders coming due on the alarm's banner (Done, Snooze, an alarm that rings, a repeat moving on, one late and one
   missed, as calendar alerts are, a repeat keeping its clock time when the zone changes, the hour the clocks go back
-  over); it
+  over); a timer started, extended or restarted while text from outside is in view marked, and read back from every
+  result and error that names it (`timers::ToolEnv`); what goes off carrying its mark, a snoozed reminder keeping it, and
+  the notes the model is told of it (`timers::context_note`); it
   keeps everything it writes in a temporary folder of its own, so running it by hand is safe too.
 - `key_guide_test.cpp`: what each key does on the chat screen, and that the key guide says so.
 - `screen_idle_test.cpp`: when the screen dims and goes off, what keeps it lit and what wakes it; when a scene of the
@@ -138,7 +140,10 @@ pictures made wrong on purpose.
   name said in the result, the sizes (a call of more items than a list holds refused before matching) and what a result
   reads out, hidden characters and card numbers, and an item added, or a list made, after text from outside marked and,
   read back (shown, taken off, its name in an error), making that text from outside again, as a request of a cleared
-  conversation counts; the result cards (`agent/card.h`): a request's cards
+  conversation counts; calendar events, reminders and timers through their tools (calendar_add, calendar_update,
+  calendar_list, reminder, timer): made or changed after text from outside, marked, and read back (a whole range, a
+  search that finds one, a reminder's or a timer's list) making it text from outside again, a search that finds only an
+  unmarked event not, a timer's label cleaned; the result cards (`agent/card.h`): a request's cards
   joined by group, rows in order and one with the same key replaced where it stood, the arrangement by the number of
   rows (one, a table up to 4, two to a line from 5, columns for 2 to 7 days) and the cap of 8 with the rest counted,
   and that a call that fails, in words, as JSON or by throwing, leaves the cards as they were (`tools::run`, linked
@@ -147,8 +152,10 @@ pictures made wrong on purpose.
   threads (and their list of web search services: an older file's key, a newer version's entry kept whole, one entry
   per kind, `ZB_SEARCH_KEY` the Tavily entry's key wherever it stands, every key a secret), all-day alerts when the clocks change, the store read at once while a slow
   write of its file is under way (fsync wrapped), the lists' store (items added, taken off by their text and cleared,
-  `lists.json` read back at 0600, a hand-edited one, its write outside the lock), the main loop's sleep and what wakes it (`uiq::wait`); what an older version left behind; and the
-  shared helpers: failure shape, battery, Wi-Fi list, default route, monotonic count, start of a day; numeric dates
+  `lists.json` read back at 0600, a hand-edited one, its write outside the lock), the mark of text from outside on
+  events, reminders and timers (in their files only where set, through a restart and every change, a Settings edit from
+  an older copy included), the main loop's sleep and what wakes it (`uiq::wait`); what an older version left behind; and the
+  shared helpers: failure shape, battery, Wi-Fi list (nmcli's escaped colons and backslashes), default route, monotonic count, start of a day; numeric dates
   spelt out for the model (`util::spell_numeric_dates`) and dates typed in the calendar editor (`util::parse_typed`),
   in both date orders; when a calendar event comes round again (`next_occurrence`); the breathing exercise's timing
   (`core/breath.h`).
@@ -263,7 +270,11 @@ stand-in web's `tavily_spent`: the tools unchanged too), a memory saved, replace
 page (it waits for the user's plain yes to the app's question that reads it back, a replacement with the memory it
 replaces, two of them one at a time; other words after the yes are asked about again; a "no" holds) and one with
 nothing from outside
-(saved at once), a new conversation or ESC while a slow web search runs (nothing of the old request in the new
+(saved at once), a reminder set from a photo's sign that goes off after a new conversation (`/due`: the smart-home change
+its note leads to waits for the user's yes; set with nothing from outside, beside a timer whose alarm's note rides along
+too, it goes ahead), the device's status with a stand-in `nmcli` (on a network the user has not set up for the smart
+home the Wi-Fi name makes a memory asked for next wait for a yes; on the user's own, saved with a home, it does not), a
+new conversation or ESC while a slow web search runs (nothing of the old request in the new
 conversation, what was typed meanwhile answered on its own), and the first request's size (a tripwire at 34,000 bytes, raised from 32,000 for the list tool, for a plain
 set-up, with every tool offered: web search, ten radio stations, a home, and with every tool and a full memory of 2,000 bytes; raise it knowingly). With no `ZB_EXP_*` variable
 set nothing sent or done changes (checked here). Add a scenario here with any change to `agent.cpp` or `llm.cpp`.
@@ -275,7 +286,9 @@ past which only a save that grows them waits; the list tool: lists by the names 
 list cleared, a list made new said so, the runner's checks of a list of text (one sent as its JSON text taken as that
 list), hidden characters, card numbers (a new list's name too; a remove holding one not told to add anything) and
 sizes refused with nothing kept, a delete's say with the list's own claim words left alone, and a damaged
-`lists.json` mended by the next change); it also checks the radio stations' tags as the radio tool's schema gives them and a
+`lists.json` mended by the next change; a timer's label with characters that show as nothing; the device's status with
+a stand-in `nmcli` whose network name is hostile: cleaned, capped at 32 bytes, apart from the signal); it also checks
+the radio stations' tags as the radio tool's schema gives them and a
 station played by its tag (`station_tags`), the hardware guard (`ZB_EXP_NO_HARDWARE`), the stand-in web's proxy and
 redirect rules, when web search is set up by the settings' list of services and searches with which key
 (`search_services`: an older file's `search_key`, `ZB_SEARCH_KEY` as the Tavily entry's key, an entry switched off,
@@ -522,7 +535,11 @@ certificates), `homekit/` (a HomeKit bridge), `hue/` (a Hue Bridge, with test ce
 ## The app's test modes and switches
 
 **Command-line modes** in `src/main.cpp` (work in the `cli` build): `--ask "text"`, `--ask-wav FILE.wav` (a spoken
-request, transcribed by the service), `--chat` (`/wav FILE.wav` in it is a spoken request too), `--tool NAME 'JSON'` (the
+request, transcribed by the service), `--chat` (`/wav FILE.wav` in it is a spoken request too; in a build with the
+experiments only, the tests' own, `/due MINUTES` lets the timers, reminders and calendar alerts due that much later go
+off as on the device (`Agent::went_off`, as `App::fired` calls it), printed as `[due] label`, their notes riding with
+the next request; it is no turn of its own in the records, and `--help` names it only in such a build; elsewhere it
+would take the user's own reminders from the store), `--tool NAME 'JSON'` (the
 result on standard output, each card it adds for the screen on standard error), `--steer "text"` / `--steer-wav FILE.wav`
 (inject input during the first tool), `--talk-over MS[+LATE][:text]` (hold the microphone open during a request; with
 `--talk-at tool|answer`, from its first tool or once its answer has begun, as TAB does; with `+LATE`, the words arrive

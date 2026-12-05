@@ -1,6 +1,7 @@
 // The calendar_update tool: an event changed (moved, renamed, made to repeat).
 #include "agent/tools/common.h"
 
+#include "agent/consent.h"
 #include "agent/tools/events.h"
 #include "agent/tools/say_checks.h"
 #include "core/store.h"
@@ -30,6 +31,7 @@ std::string t_calendar_update(const json &a, Context &ctx) {
         if (!start.empty())
             if (const std::string slip = weekday_slip(a, ctx, e.start, "start"); !slip.empty()) return fail(slip);
         if (e.start != old_start && in_the_past(e)) return past_error();
+        e.outside = e.outside || consent::outside_in_view();   // changed while a page is in view: marked, never unmarked
         if (!Store::get().update_event(e)) return fail("that event has just been deleted; nothing was changed");
         return json{{"updated", event_json(e)}}.dump();
     }

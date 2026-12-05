@@ -10,8 +10,9 @@ namespace net_status {
 // also interrupts Bluetooth audio). When several rows are active, the last one counts.
 struct WiFi {
     bool connected = false;     // a row starts "yes:"
-    std::string entry;          // that row after "yes:", as nmcli prints it: "SSID:SIGNAL" (a ':' in the SSID is "\:")
-    std::string ssid, signal;   // the row split at every ':', fields 1 and 2 ("" when missing)
+    // The row's fields 1 and 2 ("" when missing), split at each ':' nmcli did not escape: its "\:" in a name is
+    // a ':', and its "\\" a '\'.
+    std::string ssid, signal;
     bool has_signal = false;    // the row has a field 2
 };
 WiFi parse_wifi(const std::string &nmcli_out);

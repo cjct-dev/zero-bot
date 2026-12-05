@@ -169,10 +169,12 @@ threads may read it.
 
 State on disk (all under the user's home, mode 0600 where they hold secrets):
 `~/.config/zero-bot/settings.json`, `~/.config/zero-bot/radio.json` (the user's own stations,
-written by hand; the app ships none and never writes it), and in `~/.local/share/zero-bot/`: `calendar.json`,
+written by hand; the app ships none and never writes it), and in `~/.local/share/zero-bot/`: `calendar.json` (an
+event made or changed by the model while text from outside was in view has `"outside": true`),
 `reminders.json` (running timers too, as records with `"kind": "timer"`; a repeating reminder has `repeat` and
 `first`, the clock time it was set for, so that it keeps that time when the zone changes; an alarm `"alarm":
-true`), `memory.json`, `lists.json` (each list by name with its items in the order added; an item added while
+true`; a reminder set, or a timer started or given more time, while text from outside was in view `"outside": true`),
+`memory.json`, `lists.json` (each list by name with its items in the order added; an item added while
 text from outside was in view has `"outside": true`),
 `ir_learned.json`, `smarthome.json`, `search_usage.json` (web search's counts and
 allowances: no query, no key), and `conversations/` (saved with SPACE
@@ -352,9 +354,31 @@ Things in that loop that exist for a reason; do not remove them without re-runni
   made, while text from outside is in view (`consent::outside_in_view`, true for a request of a cleared conversation
   too) is marked, and any result that reads it back (shown, taken off, unclear, a list named: `read_out`, `name_of`)
   calls `consent::saw_untrusted_text()`, so a page's planted words steer nothing later without the user's yes.
+- **Events, reminders and timers from outside** (ZB-140): the same rule as a list's. An event made by calendar_add or
+  changed by calendar_update, a reminder set, a timer started or given more time (extended or started again) while
+  text from outside is in view is marked (`CalEvent::outside`, `Reminder::outside`), and nothing unmarks it: not a
+  later change by the model, nor an edit in Settings (the user may not have read the notes; `Store::update_event`
+  keeps the mark of the record it replaces). Every result that reads a marked one's words back calls
+  `consent::saw_untrusted_text()`: `event_json` and `reminder_json` (every calendar result, the reminder's list),
+  and the timer tool's `label_of` in core/timers.cpp (start, list, cancel, add_time and the errors that name a running
+  or recently ended timer), which reaches consent through `timers::ToolEnv` (core code does not include agent/). A
+  result that names no record (a delete, a reminder's cancel) reads nothing back. What goes off carries the mark
+  (`Due::outside`, `timers::Fired::outside`; a snoozed reminder keeps it) to its context note (below). Timer labels
+  go through `clean_text` as the timer tool takes them. The mark is never shown to the model: results, descriptions
+  and schemas read the same, marked or not. The device's status gives the Wi-Fi network's name cleaned, capped at 32
+  bytes and as a value of its own, and reads it back as text from outside unless the device is on a network the user
+  has set up for the smart home (`home::network_now`, `home::scanned`): a hotel's name is someone else's words, and
+  memories and lists are kept on any network; a home's name is the user's own.
 - **Context notes** (`Agent::add_context`): something the user saw or heard without the model
   taking part (a timer's alarm, a reminder that went off) rides along with their next message,
-  within ten minutes, so that "give it five more minutes" means something to the model.
+  within ten minutes, so that "give it five more minutes" means something to the model. Its words
+  are `timers::context_note`'s, added by `Agent::went_off`, which both the app (`App::fired`) and the test
+  build's `--chat` `/due` call. A note
+  about a marked record (`add_context(note, true)`) makes what the model sees hold text from outside:
+  `absorb_inputs` calls `consent::saw_untrusted_text()` after that message's `consent::user_spoke`,
+  so the mark counts from that message, survives a new conversation started before it, and is trimmed
+  away with it (`context_kept`). What the user sees and hears (the banner, the chime, the words
+  spoken) is unchanged.
 - **Failed tool calls** (tested by `tests/sim/selfheal_chat_e2e.py`):
   - *What the model is told.* `tools::run` checks each argument against the tool's own schema
     before the tool runs: a wrong type names the argument, what it must be and what was sent;
@@ -801,6 +825,10 @@ key, real audio), say so plainly rather than implying it was.
   through once the clear had forgotten the page, and took what was typed meanwhile as steering for the
   cancelled request, which never answered it (ZB-127, found by review). Ask of anything a worker hands
   over late which request and conversation it still belongs to (`Agent::keep`, `consent::ask_first`).
+- A mark has to follow everything kept back to the model. Lists marked what a page put on them, but calendar events,
+  reminders and timers did not, and a reminder's note ("The reminder "..." went off") brought a page's words back in
+  a later conversation with no yes asked for what they led to (ZB-140, found while documenting the tools). Ask of
+  anything the model keeps every way its words come back: results, errors, and notes the app adds.
 
 **Devices and protocols**
 - Tapo plugs lock out after rejected logins. The transport never retries a rejected login,

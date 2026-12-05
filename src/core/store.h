@@ -22,6 +22,10 @@ struct CalEvent {
     time_t alerted_for = 0;    // the occurrence whose alert has already fired
     time_t created = 0;        // when it was entered
     time_t first = 0;          // on entries from events_between: the series' first start (not stored)
+    // Made or changed by the model while text from outside (a web page, a photo) was in what it saw: read back to the
+    // model, its words are text from outside again (agent/consent.h), since the page may have put them there. Nothing
+    // takes the mark off: not a later change, nor an edit in Settings (the user may not have read the notes).
+    bool outside = false;
 };
 
 // The first time something that began at `start` and comes round `repeat` ("" = once, "daily", "weekdays",
@@ -58,6 +62,7 @@ struct Reminder {
     // Read from the file when the app started, so set (a timer: or last restarted) by an earlier run of
     // it: one that came due long before it was noticed did so while the app was closed. Not stored.
     bool carried = false;
+    bool outside = false;      // set or changed by the model while text from outside was in view (as CalEvent's)
     bool timer() const { return kind == "timer"; }
 };
 
@@ -69,6 +74,7 @@ struct Due {
     long late = 0;             // seconds since then; for an event entered after its alert's time, since it was entered
     bool alarm = false;        // a reminder set as an alarm: it rings until a key
     bool carried = false;      // a reminder set by an earlier run of the app (Reminder::carried)
+    bool outside = false;      // its words may be a web page's (CalEvent::outside, Reminder::outside)
 };
 
 struct Memory {
@@ -102,7 +108,7 @@ public:
     // What happens in [from, to): one entry per occurrence, with start and end moved to it.
     std::vector<CalEvent> events_between(time_t from, time_t to);
     int add_event(CalEvent ev);
-    bool update_event(const CalEvent &ev);
+    bool update_event(const CalEvent &ev);                        // a mark (CalEvent::outside) stays
     bool delete_event(int id);
     void clear_events();
 
@@ -111,18 +117,21 @@ public:
     // What is due in [from, to): one entry per time, with due moved to it (a repeating one comes round).
     std::vector<Reminder> reminders_between(time_t from, time_t to);
     // Its id. `at` is its time; for a repeat, its first time: one begun before `now` (0: the clock's) is
-    // due when it next comes round.
-    int add_reminder(const std::string &text, time_t at, const std::string &repeat = "", bool alarm = false, time_t now = 0);
+    // due when it next comes round. `outside`: Reminder::outside.
+    int add_reminder(const std::string &text, time_t at, const std::string &repeat = "", bool alarm = false, time_t now = 0,
+                     bool outside = false);
     bool delete_reminder(int id);
     void clear_reminders();
 
     // Timers. Several run at once, up to kMaxTimers. `offset_ms`, given with `now`, is how far the
-    // wall clock stood from the steady one when `now` was read (see reckon).
+    // wall clock stood from the steady one when `now` was read (see reckon). `outside` marks the timer
+    // made or changed (Reminder::outside); without it, a mark it has stays.
     static constexpr int kMaxTimers = 10;
     static constexpr long long kNoClock = LLONG_MIN;      // no reading of the clocks: `now` is taken as it is
     std::vector<Reminder> timers();                       // set and not yet taken as ended, soonest end first
-    int add_timer(const std::string &label, long seconds, time_t now, long long offset_ms = kNoClock);   // its id, or 0 at the cap
-    bool extend_timer(int id, long seconds);
+    int add_timer(const std::string &label, long seconds, time_t now, long long offset_ms = kNoClock,
+                  bool outside = false);                  // its id, or 0 at the cap
+    bool extend_timer(int id, long seconds, bool outside = false);
     bool delete_timer(int id);
     int clear_timers();                                   // how many there were
     // Timers whose end has come by `now`, soonest first, each returned once. They are kept in
@@ -133,7 +142,8 @@ public:
     void save_timers();                                   // writes what take_ended_timers left unwritten
     static constexpr long kRecentSeconds = 15 * 60;
     std::vector<Reminder> recent_timers(time_t now);      // ended in the last kRecentSeconds, newest first
-    int restart_timer(int id, long seconds, time_t now, long long offset_ms = kNoClock);  // a recent one, running again; its id, or 0
+    // A recent one, running again; its id, or 0.
+    int restart_timer(int id, long seconds, time_t now, long long offset_ms = kNoClock, bool outside = false);
     // For the main loop, without taking the lock: the soonest end (0 when none is set), and a
     // number that changes whenever the set of timers or their ends do.
     time_t next_timer_end() const { return next_end_; }

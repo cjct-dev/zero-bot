@@ -6,7 +6,8 @@
 // a day, on known inputs; numeric dates spelt out for the model and dates typed in the calendar editor,
 // in both date orders; when a calendar event comes round again; and the breathing exercise's timing. And the
 // lists' store: items added, taken off and cleared, the file it keeps (0600, read back, a hand-edited one) and its
-// writes outside the store's lock.
+// writes outside the store's lock; and the mark on events, reminders and timers made while text from outside was in
+// view, in their files and kept through every change.
 //
 // Built and run by tests/unit/run_unit.sh with a state folder; everything it writes goes there (main()
 // points HOME and the XDG folders at it).
@@ -428,6 +429,58 @@ void test_lists() {
     CHECK(util::load_json(file, json::object()) == json::array());
 }
 
+// ---------------------------------------------------------------- text from outside in the store
+// An event, a reminder or a timer made while text from outside was in view keeps its mark: in the file (only where it
+// is set, so a file of an earlier version reads as unmarked), through a restart, and through every later change, a
+// Settings edit from a copy read before the mark included; a timer changed while a page is in view takes one.
+void test_marks_kept() {
+    g_test = "the mark on events, reminders and timers";
+    Store &store = Store::get();
+    store.load();
+    store.clear_events();
+    store.clear_reminders();
+    store.clear_timers();
+    const time_t now = time(nullptr);
+    CalEvent planted, own;
+    planted.title = "Visit example.org";
+    planted.start = now + 86400;
+    own.start = now + 2 * 86400;
+    planted.outside = true;
+    own.title = "Dentist";
+    const int planted_id = store.add_event(planted), own_id = store.add_event(own);
+    store.add_reminder("Switch the heater on", now + 3600, "", false, 0, true);
+    store.add_reminder("Call the bank", now + 3600);
+    const int tea = store.add_timer("Tea", 300, now, Store::kNoClock, true), eggs = store.add_timer("Eggs", 300, now);
+    store.load();
+    std::vector<CalEvent> events = store.events();
+    CHECK(events.size() == 2 && events[0].id == planted_id && events[0].outside && events[1].id == own_id && !events[1].outside);
+    std::vector<Reminder> reminders = store.reminders(), timers = store.timers();
+    CHECK(reminders.size() == 2 && reminders[0].outside != reminders[1].outside &&
+          (reminders[0].text == "Switch the heater on") == reminders[0].outside);
+    CHECK(timers.size() == 2 && timers[0].id == tea && timers[0].outside && timers[1].id == eggs && !timers[1].outside);
+    const json calendar = util::load_json(util::data_dir() + "/calendar.json", json::array());
+    CHECK(calendar.size() == 2 && calendar[0]["outside"] == true && !calendar[1].contains("outside"));
+    for (const json &r : util::load_json(util::data_dir() + "/reminders.json", json::array()))
+        CHECK(r.contains("outside") == (r["text"] == "Switch the heater on" || r["text"] == "Tea"));
+    // An edit made from a copy read before the mark (a Settings page opened earlier) keeps it.
+    CalEvent stale = own;
+    stale.id = own_id;
+    stale.notes = "Bring the card";
+    planted.id = planted_id;
+    planted.outside = false;
+    planted.notes = "Edited in Settings";
+    CHECK(store.update_event(planted) && store.update_event(stale));
+    events = store.events();
+    CHECK(events.size() == 2 && events[0].outside && events[0].notes == "Edited in Settings" && !events[1].outside);
+    // A timer added to keeps its mark, and takes one when changed while a page is in view.
+    CHECK(store.extend_timer(tea, 60) && store.extend_timer(eggs, 60, true));
+    timers = store.timers();
+    CHECK(timers.size() == 2 && timers[0].outside && timers[1].outside);
+    store.clear_timers();
+    store.clear_reminders();
+    store.clear_events();
+}
+
 // ---------------------------------------------------------------- the main loop's sleep
 // The main loop sleeps in uiq::wait until its next work (ZB-036): something posted, or a key (wake),
 // ends the sleep at once; one that came just before the sleep is not lost; with neither, it lasts its time.
@@ -545,7 +598,6 @@ void test_wifi_list() {
     g_test = "the Wi-Fi list";
     net_status::WiFi w = net_status::parse_wifi("no:Neighbours:40\nyes:Home net:72\nno:Cafe:30\n");
     CHECK(w.connected && w.has_signal);
-    CHECK_EQ(w.entry, "Home net:72");
     CHECK_EQ(w.ssid, "Home net");
     CHECK_EQ(w.signal, "72");
     w = net_status::parse_wifi("yes:A:1\nyes:B:2\n");                // the last active row counts
@@ -554,8 +606,12 @@ void test_wifi_list() {
     CHECK(w.connected && !w.has_signal);
     CHECK_EQ(w.ssid, "Only name");
     CHECK_EQ(w.signal, "");
-    w = net_status::parse_wifi("yes:Home\\:net:72\n");              // nmcli escapes a ':' in the name; the entry keeps it
-    CHECK_EQ(w.entry, "Home\\:net:72");
+    w = net_status::parse_wifi("yes:Home\\:net:72\n");              // nmcli escapes a ':' in the name, and a '\\'
+    CHECK_EQ(w.ssid, "Home:net");
+    CHECK_EQ(w.signal, "72");
+    w = net_status::parse_wifi("yes:back\\\\slash\\::5\n");
+    CHECK_EQ(w.ssid, "back\\slash:");
+    CHECK_EQ(w.signal, "5");
     for (const char *none : {"", "no:X:1\n", "yes\n", "YES:X:1\n"}) CHECK(!net_status::parse_wifi(none).connected);
 }
 
@@ -815,6 +871,7 @@ int main(int argc, char **argv) {
     test_all_day_alerts(root);
     test_store_writes_unlocked();
     test_lists();
+    test_marks_kept();
     test_ui_wake();
     test_power_on_leftover(root);
     const std::string helpers = root + "/helpers";

@@ -17,6 +17,7 @@
 #include "core/activity.h"
 #include "core/result.h"
 #include "core/settings.h"
+#include "core/timers.h"
 #include "platform/audio.h"
 #include "platform/sys.h"
 
@@ -162,12 +163,21 @@ void Agent::say(const std::string &text) {
     SpeechQueue::get().end_of_answer();
 }
 
-void Agent::add_context(const std::string &note) {
+void Agent::add_context(const std::string &note, bool outside) {
+    if (note.empty()) return;
     std::lock_guard<std::mutex> lk(mtx_);
     const time_t now = time(nullptr);
-    if (now - context_at_ >= 600) context_.clear();
+    if (now - context_at_ >= 600) {
+        context_.clear();
+        context_outside_ = false;
+    }
     context_ += (context_.empty() ? "" : " ") + note;
+    context_outside_ = context_outside_ || outside;
     context_at_ = now;
+}
+
+void Agent::went_off(const timers::Fired &fired, time_t now) {
+    if (!fired.missed) add_context(timers::context_note(fired, now), fired.outside);
 }
 
 void Agent::set_state(AgentState s, const std::string &detail) {
@@ -302,13 +312,21 @@ int Agent::absorb_inputs(bool first, unsigned long conversation, bool *spoken, s
         // never left to the model's reading.
         std::string content = stamp + (controls::on(controls::DateSpelling) ? util::spell_numeric_dates(text) : text);
         if (!dropped.empty()) content += "\n\n(Automatic note, not from the user: " + dropped + ".)";
+        bool outside = false;
         {
             std::lock_guard<std::mutex> lk(mtx_);
             if (!context_.empty()) {
-                if (time(nullptr) - context_at_ < 600) content += "\n\n(Automatic note, not from the user: " + context_ + ")";
+                if (time(nullptr) - context_at_ < 600) {
+                    content += "\n\n(Automatic note, not from the user: " + context_ + ")";
+                    outside = context_outside_;
+                }
                 context_.clear();
+                context_outside_ = false;
             }
         }
+        // A note that holds a page's words (a reminder a page set, going off) puts text from outside before the model
+        // from this message on, after user_spoke has counted it, so the mark goes when the message is trimmed away.
+        if (outside) consent::saw_untrusted_text();
         keep({{"role", "user"}, {"content", content}}, conversation);
         ++added;
         if (in.audio && spoken) *spoken = true;

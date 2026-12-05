@@ -11,13 +11,28 @@
 
 namespace net_status {
 
+namespace {
+
+// A row of nmcli's terse output (-t), split into its fields: at each ':' that is not escaped, each "\:" and "\\"
+// read as the character it stands for.
+std::vector<std::string> terse_fields(const std::string &line) {
+    std::vector<std::string> out(1);
+    for (size_t i = 0; i < line.size(); ++i) {
+        if (line[i] == '\\' && i + 1 < line.size()) out.back() += line[++i];
+        else if (line[i] == ':') out.emplace_back();
+        else out.back() += line[i];
+    }
+    return out;
+}
+
+}  // namespace
+
 WiFi parse_wifi(const std::string &nmcli_out) {
     WiFi w;
     for (auto &line : util::split(nmcli_out, '\n')) {
         if (line.compare(0, 4, "yes:") != 0) continue;
         w.connected = true;
-        w.entry = line.substr(4);
-        const auto f = util::split(line, ':');
+        const auto f = terse_fields(line);
         w.ssid = f.size() > 1 ? f[1] : "";
         w.has_signal = f.size() > 2;
         w.signal = w.has_signal ? f[2] : "";

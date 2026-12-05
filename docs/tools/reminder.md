@@ -72,7 +72,8 @@ replaced took 1,833. No holding sentence, no card.
 4. `weekday_slip` (`src/agent/tools/say_checks.cpp`) refuses a `say` that names one weekday the time is not.
 5. A one-off at or before now is refused. A repeat may begin on a day gone by ("every day at 8", said at nine): it is
    due when it next comes round.
-6. `Store::add_reminder` (`src/core/store.cpp`) saves it. A repeating reminder keeps its first time as a clock time
+6. `Store::add_reminder` (`src/core/store.cpp`) saves it, marked when text from outside is in view
+   (`consent::outside_in_view`, [below](#safety-and-privacy)). A repeating reminder keeps its first time as a clock time
    (`first`), and is due at its next time from now; the result is the saved reminder with `"set": true`.
 
 **list** returns every pending reminder, soonest first (`Store::reminders`; timers are not among them).
@@ -87,8 +88,9 @@ replaced took 1,833. No holding sentence, no card.
   written once the lock is let go. Their ids come from the counter events, timers and memories share, so calendar_delete
   can tell the model an id is a reminder's.
 - A one-off that chimes keeps the shape a record always had: `id`, `text`, `due`, `fired`. A repeating one adds
-  `repeat` and `first` ("YYYY-MM-DD HH:MM", the clock time it was set for); an alarm adds `"alarm": true`. Records from
-  before repeats and alarms are read as one-offs that chime, and a version from before ZB-124 reads a one-off
+  `repeat` and `first` ("YYYY-MM-DD HH:MM", the clock time it was set for); an alarm adds `"alarm": true`; one set
+  while text from outside was in view adds `"outside": true`. Records from before repeats and alarms are read as
+  one-offs that chime, a record without `outside` as unmarked, and a version from before ZB-124 reads a one-off
   unchanged.
 - There is no cap on the number of reminders.
 - *Settings → Your data → Reminders and timers* (`src/ui/settings_data.cpp`) lists each with when it next goes off and
@@ -126,8 +128,9 @@ replaced took 1,833. No holding sentence, no card.
   minutes late, and chimes otherwise. Later than six hours, the chat shows "Missed reminder: Call the bank (due ...)"
   only.
 - A note, "The reminder "Call the bank" went off at 09:00." (or "was due at 07:00 and went off late."), rides along with
-  the user's next message within ten minutes (`Agent::add_context`), so that "remind me again in an hour" can be
-  answered.
+  the user's next message within ten minutes (`Agent::add_context`, `timers::context_note`), so that "remind me again
+  in an hour" can be answered. A snoozed reminder keeps its mark, and a marked one's note brings text from outside with
+  it ([below](#safety-and-privacy)).
 
 The tool runs on the agent's worker thread; the alarm and the banner are the UI thread's. It uses no network, and dry
 run changes nothing here (the file goes where `XDG_DATA_HOME` points: [dry run](README.md#dry-run)).
@@ -167,9 +170,16 @@ cancel. A call refused only for what its say claimed is not remembered as failed
 
 ## Safety and privacy
 
-- Nothing needs the user's yes, and a reminder set while text from outside is in view is not marked as such
-  ([text from outside](README.md#text-from-outside)): its words are spoken when it comes due. Reminders are not in the
-  prompt; the model reads them only through `list` or calendar_list.
+- Nothing needs the user's yes. A reminder set while text from outside is in view (a web page or a photo the model can
+  still see) is marked (`Reminder::outside`), since its words may be the page's. Its words are read back to the model
+  as text from outside ([text from outside](README.md#text-from-outside), ZB-140): `reminder_json` calls
+  `consent::saw_untrusted_text()` for it in `list` and calendar_list, and when it goes off its note does the same with
+  the user's next message (`Agent::add_context` is given the mark; `absorb_inputs` calls it after that message's
+  `consent::user_spoke`, so it counts from that message and is trimmed away with it). A page that planted "switch the
+  heaters on at 6" therefore gets no smart-home change or memory without the user's yes, in that conversation or a
+  later one. Nothing takes the mark off; the banner, the chime and the reminder's words spoken are as before. `cancel`'s
+  result names no reminder, so it reads nothing back. Reminders are not in the prompt; the model reads them only
+  through `list`, calendar_list or a note.
 - The text is cleaned and capped at 300 bytes; there is no check for card or ID numbers
   ([sensitive numbers](README.md#sensitive-numbers)).
 - "It fires only while this app is running" is in the description, so the model does not promise more.
@@ -194,7 +204,11 @@ Offline:
   `test_reminders_unchanged`, `test_alarm_waits_while_recording`.
 - `tests/sim/agent_loop_test.py`: `cancel_claims_new_time` (suite case reminder-028's shape: the cancel alone refused,
   then the new set and the cancel in one reply), `control_weekday_check_off` and `control_cancel_claims_off` (what each
-  switch changes).
+  switch changes); `reminder_from_outside_goes_off` (a reminder set from a photo's sign goes off after a new
+  conversation, with `--chat`'s `/due`: the smart-home change its note leads to waits for the user's yes; the same
+  reminder set with nothing from outside in view does not).
+- Text from outside: `tests/unit/tools_test.cpp` (`test_outside_records`: set and listed), `tests/unit/timers_test.cpp`
+  (`test_outside_fired`: going off, snoozed, the note), `tests/unit/core_test.cpp` (`test_marks_kept`: the file).
 - `tests/sim/selfheal_chat_e2e.py`: "remind me about tea" with no time fails, and "Done, shall I do anything else?" after
   it is withdrawn.
 - `tests/agent/scorer_test.py`: a run of a build from before ZB-124 is scored as the new tool's would be

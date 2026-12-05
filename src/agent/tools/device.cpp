@@ -3,15 +3,35 @@
 
 #include <algorithm>
 
+#include "agent/consent.h"
 #include "core/settings.h"
 #include "platform/audio.h"
 #include "platform/display.h"
 #include "platform/net_status.h"
 #include "platform/power.h"
+#include "smarthome/home.h"
 
 namespace tools {
 
 namespace {
+
+// The network the device is on. On a hotel's or a café's network its name is someone else's words: cleaned as kept text
+// is (clean_text), no longer than a Wi-Fi name can be (32 bytes), and given on its own, as data.
+json wifi_json(const net_status::WiFi &wifi) {
+    json out = {{"network", util::trim(util::truncate_utf8(clean_text(wifi.ssid), 32, ""))}};
+    double signal = 0;
+    if (util::to_number(wifi.signal, signal)) out["signal_percent"] = clamp_int(signal, 0, 100);
+    return out;
+}
+
+// Whether the device is on a network the user has set up for the smart home (scanned from the settings page): there
+// the network's name is the user's own. Anywhere else (a hotel's network, a phone's tether) it is someone else's words,
+// and read back as text from outside (agent/consent.h), since memories and lists are kept on any network
+// (docs/tools/device.md). The look at the network is the smart-home layer's own, cached a few seconds.
+bool users_own_network() {
+    const discovery::Network net = home::network_now();
+    return net.usable && home::scanned(net.id());
+}
 
 std::string t_device(const json &a, Context &) {
     const std::string setting = util::lower(str_arg(a, "setting"));
@@ -24,7 +44,10 @@ std::string t_device(const json &a, Context &) {
         // The list Network Manager already has: asking it to scan again takes seconds, and on this
         // radio a scan also interrupts Bluetooth audio.
         const net_status::WiFi wifi = net_status::wifi(4000);
-        if (wifi.connected) out["wifi"] = wifi.entry;
+        if (wifi.connected) {
+            out["wifi"] = wifi_json(wifi);
+            if (!users_own_network()) consent::saw_untrusted_text();
+        }
         return out.dump(-1, ' ', false, json::error_handler_t::replace);
     }
     double value = 0;

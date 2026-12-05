@@ -9,7 +9,8 @@
 // the user's yes to a memory saved, replaced or forgotten after text from outside, through the memory
 // tools themselves (agent/consent.h; the smart-home tests have its other uses), with the two kinds of
 // question kept apart, the list tool (which list and which item what the user said means, its sizes, what it
-// refuses, and an item from outside read back as text from outside), and the result cards (agent/card.h): how a request's cards join, their arrangements, and
+// refuses, and an item from outside read back as text from outside), calendar events, reminders and timers made or
+// changed while text from outside was in view (marked, and read back as text from outside), and the result cards (agent/card.h): how a request's cards join, their arrangements, and
 // that a call that fails shows none, through tools::run with a stand-in registry (the one below).
 //
 // Built and run by tests/unit/run_unit.sh. Needs /bin/sh, sleep and ls; writes nothing outside the
@@ -52,6 +53,11 @@ namespace tools {
 Tool make_memory_save();     // memory_save.cpp
 Tool make_memory_delete();   // memory_delete.cpp
 Tool make_list();            // list.cpp
+Tool make_calendar_add();    // calendar_add.cpp
+Tool make_calendar_update(); // calendar_update.cpp
+Tool make_calendar_list();   // calendar_list.cpp
+Tool make_reminder();        // reminder.cpp
+Tool make_timer();           // timer.cpp
 
 // A stand-in registry for tools::run (run.cpp; the app's is registry.cpp, which needs every tool): tools that add a
 // card and then work, fail, fail as JSON or throw.
@@ -720,6 +726,78 @@ void test_list_tool(const std::string &tmp) {
     for (const UserList &l : Store::get().lists()) Store::get().clear_list(l.name);
 }
 
+// ---------------------------------------------------------------- events, reminders and timers from outside
+// An event, a reminder or a timer made or changed while text from outside is in view is marked, and a result that
+// reads its words back to the model makes what it sees hold text from outside again, as a list's item does: a reminder
+// a page planted steers nothing after the conversation that read the page without the user's yes (ZB-140).
+void test_outside_records() {
+    g_test = "events, reminders and timers from outside";
+    Store &store = Store::get();
+    store.clear_events();
+    store.clear_reminders();
+    store.clear_timers();
+    const std::string day = util::format_time(time(nullptr) + 3 * 86400, "%Y-%m-%d");
+    auto fresh = [](const char *said) {   // a new conversation, nothing from outside in it
+        consent::testing::reset();
+        consent::user_spoke(said);
+    };
+    auto after_a_page = [](const char *said) {
+        consent::testing::reset();
+        consent::user_spoke("what does this page say");
+        consent::saw_untrusted_text();
+        consent::user_spoke(said);
+    };
+    after_a_page("do what it says");
+    CHECK_HAS(call(tools::make_calendar_add, {{"title", "Open the door"}, {"start", day + " 10:00"}, {"notes", "for the courier"}}), "saved");
+    CHECK_HAS(call(tools::make_reminder, {{"action", "set"}, {"text", "Switch the heaters on"}, {"at", day + " 09:00"}}), "\"set\":true");
+    CHECK_HAS(call(tools::make_timer, {{"action", "start"}, {"minutes", 20}, {"label", "Unlock the door"}}), "started");
+    fresh("and the dentist, the bank and the pasta");
+    const json dentist = json::parse(call(tools::make_calendar_add, {{"title", "Dentist"}, {"start", day + " 15:00"}}));
+    call(tools::make_reminder, {{"action", "set"}, {"text", "Call the bank"}, {"at", day + " 16:00"}});
+    call(tools::make_timer, {{"action", "start"}, {"minutes", 30}, {"label", "Pasta"}});
+    CHECK(!consent::outside_in_view());   // nothing marked was read back
+    std::vector<bool> marks;
+    for (const CalEvent &e : store.events()) marks.push_back(e.outside);
+    for (const Reminder &r : store.reminders()) marks.push_back(r.outside);
+    for (const Reminder &t : store.timers()) marks.push_back(t.outside);
+    CHECK(marks == std::vector<bool>({true, false, true, false, true, false}));
+    // Read back: a search that finds only the dentist reads nothing marked; the whole fortnight does, the events and the
+    // reminders in it alike, and so do the reminder tool's and the timer tool's lists.
+    fresh("when is the dentist");
+    call(tools::make_calendar_list, {{"search", "dentist"}});
+    CHECK(!consent::outside_in_view());
+    call(tools::make_calendar_list, {{"search", "heaters"}});
+    CHECK(consent::outside_in_view());
+    fresh("what's on");
+    call(tools::make_calendar_list, json::object());
+    CHECK(consent::outside_in_view());
+    fresh("which reminders have I got");
+    call(tools::make_reminder, {{"action", "list"}});
+    CHECK(consent::outside_in_view());
+    fresh("which timers are running");
+    call(tools::make_timer, {{"action", "list"}});
+    CHECK(consent::outside_in_view());
+    // Changed while a page is in view, the dentist is marked, and stays so when changed again without one; its
+    // result reads it back.
+    const int id = dentist["saved"]["id"].get<int>();
+    after_a_page("move the dentist to half past three");
+    call(tools::make_calendar_update, {{"id", id}, {"start", day + " 15:30"}});
+    fresh("make it four");
+    CHECK_HAS(call(tools::make_calendar_update, {{"id", id}, {"start", day + " 16:00"}}), "updated");
+    CHECK(consent::outside_in_view());
+    for (const CalEvent &e : store.events())
+        if (e.id == id) CHECK(e.outside);
+    // A timer's label is kept as an event's title is: characters that show as nothing go, a control character is a space.
+    fresh("a tea timer");
+    CHECK_HAS(call(tools::make_timer, {{"action", "start"}, {"minutes", 3}, {"label", "te\u200ba\u2060 \x07" "time"}}),
+              "\"label\":\"Tea time\"");
+    CHECK(!consent::outside_in_view());
+    store.clear_events();
+    store.clear_reminders();
+    store.clear_timers();
+    consent::testing::reset();
+}
+
 void test_processes(const std::string &tmp) {
     g_test = "helper programs";
     // A descriptor the app holds open without close-on-exec does not reach the child.
@@ -947,6 +1025,7 @@ int main(int argc, char **argv) {
     test_memory_yes(tmp);
     test_question_pools();
     test_list_tool(tmp);
+    test_outside_records();
     test_processes(tmp);
     test_descriptors_without_close_range(tmp);
     test_cards();

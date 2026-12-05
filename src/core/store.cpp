@@ -55,6 +55,7 @@ void Store::load() {
         e.repeat = jget(j, "repeat", std::string()); e.all_day = jget(j, "all_day", false);
         e.alerted_for = jget<long long>(j, "alerted_for", 0);
         e.created = jget<long long>(j, "created", 0);
+        e.outside = jget(j, "outside", false);
         if (jget(j, "alerted", false) && !e.alerted_for) e.alerted_for = e.start;   // files from before repeats
         if (e.id > 0 && !e.title.empty()) { events_.push_back(e); max_id = std::max(max_id, e.id); }
     }
@@ -62,6 +63,7 @@ void Store::load() {
         Reminder r;
         r.id = jget(j, "id", 0); r.text = jget(j, "text", std::string());
         r.due = jget<long long>(j, "due", 0); r.fired = jget(j, "fired", false);
+        r.outside = jget(j, "outside", false);
         r.carried = true;
         if (jget(j, "kind", std::string()) == "timer") {   // records from before timers have no kind
             r.kind = "timer";
@@ -93,12 +95,15 @@ void Store::load() {
 
 void Store::save_calendar() {
     json arr = json::array();
-    for (auto &e : events_)
-        arr.push_back({{"id", e.id}, {"title", e.title}, {"start", static_cast<long long>(e.start)},
-                       {"end", static_cast<long long>(e.end)}, {"notes", e.notes},
-                       {"remind_min", e.remind_min}, {"repeat", e.repeat}, {"all_day", e.all_day},
-                       {"alerted_for", static_cast<long long>(e.alerted_for)},
-                       {"created", static_cast<long long>(e.created)}});
+    for (auto &e : events_) {
+        json j = {{"id", e.id}, {"title", e.title}, {"start", static_cast<long long>(e.start)},
+                  {"end", static_cast<long long>(e.end)}, {"notes", e.notes},
+                  {"remind_min", e.remind_min}, {"repeat", e.repeat}, {"all_day", e.all_day},
+                  {"alerted_for", static_cast<long long>(e.alerted_for)},
+                  {"created", static_cast<long long>(e.created)}};
+        if (e.outside) j["outside"] = true;   // an event without it keeps the shape it always had
+        arr.push_back(j);
+    }
     queue("calendar.json", std::move(arr));
 }
 
@@ -117,6 +122,7 @@ void Store::save_reminders() {
             j["first"] = clock_text(r.first);
         }
         if (r.alarm) j["alarm"] = true;
+        if (r.outside) j["outside"] = true;
         arr.push_back(j);
     }
     queue("reminders.json", std::move(arr));
@@ -289,8 +295,10 @@ bool Store::update_event(const CalEvent &ev) {
             const bool moved = e.start != ev.start || e.remind_min != ev.remind_min || e.repeat != ev.repeat ||
                                e.all_day != ev.all_day;
             const time_t created = e.created ? e.created : ev.created;
+            const bool outside = e.outside || ev.outside;   // an edit made from a copy read before the mark keeps it
             e = ev;
             e.created = created ? created : time(nullptr);
+            e.outside = outside;
             if (moved) e.alerted_for = 0;
             save_calendar();
             return true;
@@ -344,11 +352,12 @@ std::vector<Reminder> Store::reminders_between(time_t from, time_t to) {
     return out;
 }
 
-int Store::add_reminder(const std::string &text, time_t at, const std::string &repeat, bool alarm, time_t now) {
+int Store::add_reminder(const std::string &text, time_t at, const std::string &repeat, bool alarm, time_t now,
+                        bool outside) {
     WriteAfter write(*this);
     std::lock_guard<std::mutex> lk(mtx_);
     Reminder r;
-    r.id = next_id_++; r.text = text; r.alarm = alarm;
+    r.id = next_id_++; r.text = text; r.alarm = alarm; r.outside = outside;
     r.due = at;
     if (!repeat.empty()) {
         r.repeat = repeat;
@@ -476,7 +485,7 @@ std::vector<Reminder> Store::timers() {
     return out;
 }
 
-int Store::add_timer(const std::string &label, long seconds, time_t now, long long offset_ms) {
+int Store::add_timer(const std::string &label, long seconds, time_t now, long long offset_ms, bool outside) {
     WriteAfter write(*this);
     std::lock_guard<std::mutex> lk(mtx_);
     if (std::count_if(reminders_.begin(), reminders_.end(), [](const Reminder &r) { return r.timer(); }) >= kMaxTimers)
@@ -489,19 +498,21 @@ int Store::add_timer(const std::string &label, long seconds, time_t now, long lo
     r.started = now;
     r.length = seconds;
     r.due = now + seconds;
+    r.outside = outside;
     reminders_.push_back(r);
     save_reminders();
     timers_changed();
     return r.id;
 }
 
-bool Store::extend_timer(int id, long seconds) {
+bool Store::extend_timer(int id, long seconds, bool outside) {
     WriteAfter write(*this);
     std::lock_guard<std::mutex> lk(mtx_);
     for (auto &r : reminders_)
         if (r.id == id && r.timer()) {
             r.due += seconds;
             r.length += seconds;
+            r.outside = r.outside || outside;
             save_reminders();
             timers_changed();
             return true;
@@ -567,7 +578,7 @@ std::vector<Reminder> Store::recent_timers(time_t now) {
     return out;
 }
 
-int Store::restart_timer(int id, long seconds, time_t now, long long offset_ms) {
+int Store::restart_timer(int id, long seconds, time_t now, long long offset_ms, bool outside) {
     WriteAfter write(*this);
     std::lock_guard<std::mutex> lk(mtx_);
     auto it = std::find_if(ended_.begin(), ended_.end(), [id](const Reminder &r) { return r.id == id; });
@@ -582,6 +593,7 @@ int Store::restart_timer(int id, long seconds, time_t now, long long offset_ms) 
     r.due = now + seconds;
     r.fired = false;
     r.carried = false;          // reckoned by this run's clock now
+    r.outside = r.outside || outside;
     reminders_.push_back(r);
     save_reminders();
     timers_changed();
@@ -674,6 +686,24 @@ int Store::clear_list(const std::string &name) {
 }
 
 // ---------------------------------------------------------------- alerts
+// What an event's alert for occurrence `occ` says at `now`: "Dentist at 10:30", "Dentist now", "Dentist was at 09:00";
+// an all-day event's "Mum's birthday (67 years) today", "tomorrow" or "on" a day.
+static std::string alert_words(const CalEvent &e, time_t occ, time_t now) {
+    std::string when;
+    if (e.all_day) {
+        const std::string day = util::format_time(occ, "%Y-%m-%d");
+        when = day == util::format_time(now, "%Y-%m-%d") ? " today"
+             : day == util::format_time(util::add_local_days(now, 1), "%Y-%m-%d") ? " tomorrow" : " on " + util::friendly_day(occ);
+    } else {
+        when = occ - now > 60 ? " at " + util::format_time(occ, "%H:%M")
+             : now - occ < 300 ? " now" : " was at " + util::format_time(occ, "%H:%M");
+    }
+    std::string title = e.title;
+    // "Mum's birthday (67 years)" when it was entered with the birth year.
+    if (const int years = years_marked(e, occ)) title += " (" + std::to_string(years) + (years == 1 ? " year)" : " years)");
+    return title + when;
+}
+
 std::vector<Due> Store::take_due_alerts(time_t now) {
     WriteAfter write(*this);
     std::lock_guard<std::mutex> lk(mtx_);
@@ -690,20 +720,9 @@ std::vector<Due> Store::take_due_alerts(time_t now) {
         if (now < alert) continue;
         e.alerted_for = occ;
         cal_dirty = true;
-        std::string when;
-        if (e.all_day) {
-            const std::string day = util::format_time(occ, "%Y-%m-%d");
-            when = day == util::format_time(now, "%Y-%m-%d") ? " today"
-                 : day == util::format_time(util::add_local_days(now, 1), "%Y-%m-%d") ? " tomorrow" : " on " + util::friendly_day(occ);
-        } else {
-            when = occ - now > 60 ? " at " + util::format_time(occ, "%H:%M")
-                 : now - occ < 300 ? " now" : " was at " + util::format_time(occ, "%H:%M");
-        }
-        std::string title = e.title;
-        // "Mum's birthday (67 years)" when it was entered with the birth year.
-        if (const int years = years_marked(e, occ)) title += " (" + std::to_string(years) + (years == 1 ? " year)" : " years)");
         Due d;
-        d.text = title + when;
+        d.text = alert_words(e, occ, now);
+        d.outside = e.outside;
         d.at = alert;
         d.late = static_cast<long>(now - std::max(alert, e.created));   // an event entered late is not late itself
         out.push_back(d);
@@ -717,6 +736,7 @@ std::vector<Due> Store::take_due_alerts(time_t now) {
         d.late = static_cast<long>(now - r.due);
         d.alarm = r.alarm;
         d.carried = r.carried;
+        d.outside = r.outside;
         out.push_back(d);
         rem_dirty = true;
         // A repeating one moves on to its next time from now: the times it missed while the app was

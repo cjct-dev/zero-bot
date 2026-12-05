@@ -2,6 +2,7 @@
 // cancel). What comes due goes on the alarm's banner (timers::Alarm): an alarm rings, a reminder chimes.
 #include "agent/tools/common.h"
 
+#include "agent/consent.h"
 #include "agent/tools/events.h"
 #include "agent/tools/say_checks.h"
 #include "core/store.h"
@@ -38,7 +39,9 @@ std::string set(const json &a, Context &ctx) {
     // A repeat may begin on a day gone by ("every day at 8", said at nine): it is due when it next comes round.
     if (repeat.empty() && due <= time(nullptr))
         return fail("that time is in the past; the current time is " + util::iso_local(time(nullptr)));
-    const int id = Store::get().add_reminder(text, due, repeat, alarm);
+    // Its text may be a page's words while one is in view: marked (Reminder::outside), it comes back as text from
+    // outside, in a list or when it goes off.
+    const int id = Store::get().add_reminder(text, due, repeat, alarm, 0, consent::outside_in_view());
     for (const Reminder &r : Store::get().reminders())
         if (r.id == id) {
             json out = reminder_json(r);

@@ -57,15 +57,17 @@ bytes). No holding sentence, no card.
 ## How it works
 
 The tool's file is a thin wrapper: `t_timer` in `src/agent/tools/timer.cpp` checks a cancel's `say`
-(`claims_new`) and hands the call to `timers::run_tool` in `src/core/timers.cpp`, where the unit tests reach it
-without the agent.
+(`claims_new`), cleans the label with `clean_text` ([clean text](README.md#clean-text)), and hands the call to
+`timers::run_tool` in `src/core/timers.cpp`, where the unit tests reach it without the agent. What the actions need of
+text from outside, which core code does not reach, goes with it (`timers::ToolEnv`, [below](#safety-and-privacy)).
 
 ### The actions
 
 - **start**: the length is minutes and seconds (and hours) added up, rounded to whole seconds: at least 1 second, at
-  most 24 hours (`timers::kMaxSeconds`), at most 10 timers at once (`Store::kMaxTimers`). The label is the user's words
-  tidied by `make_label` (control characters out, spaces collapsed, quotes and a final full stop dropped, at most 48
-  bytes, the first letter a capital), or without one the length ("12 minute timer", "90 second timer"). A label a
+  most 24 hours (`timers::kMaxSeconds`), at most 10 timers at once (`Store::kMaxTimers`). The label is the user's words,
+  cleaned (characters that show as nothing gone) and tidied by `make_label` (control characters out, spaces collapsed,
+  quotes and a final full stop dropped, at most 48 bytes, the first letter a capital), or without one the length ("12
+  minute timer", "90 second timer"). A label a
   running timer already has, or one that differs from it only in filler words ("Pasta", "pasta timer"), gets a number:
   "Pasta 2" (`unique_label`).
 - **cancel**: by `id`, by words from the label, or the only one running; `all` cancels every timer. With several
@@ -89,7 +91,8 @@ equal is returned and the model is told to ask the user which.
 ### Storage, threads and the clock
 
 - Timers are kept with the reminders in `reminders.json` in the data folder, as records with `"kind": "timer"`,
-  `started`, `length` and `due` (`Store` in `src/core/store.{h,cpp}`; mode 0600, written atomically). They survive
+  `started`, `length` and `due`, and `"outside": true` on one started or given more time while text from outside was
+  in view (`Store` in `src/core/store.{h,cpp}`; mode 0600, written atomically). They survive
   leaving the app. A record without a usable end is mended from its start and length, or left out.
 - The tool runs on the agent's worker thread; the store's lock, `Store::mtx_`, is also taken by the main loop. The main
   loop reads the soonest end without the lock (`Store::next_timer_end`, an atomic), so a quiet tick costs one read.
@@ -123,7 +126,8 @@ The app's side. The banner, the keys and the rule that nothing is taken while th
 - The alarm starts before the file is written: ended timers leave the list at once, and the file follows
   (`take_ended_timers`, then `save_timers`), since a write to the card can be slow.
 - A note, "The timer "Pasta" ended at 14:05 and its alarm rang.", rides along with the user's next message within ten
-  minutes (`Agent::add_context`), so that "give it five more minutes" means something to the model.
+  minutes (`Agent::add_context`, `timers::context_note`), so that "give it five more minutes" means something to the
+  model; a marked timer's note brings text from outside with it ([below](#safety-and-privacy)).
 - A timer carried over from an earlier run that ended two minutes or more before the app noticed is shown in the chat
   as "Missed timer: Pasta (ended 14:05)" and does not ring. One set in this run rings however late its end is noticed.
 - The status bar shows the time left to the soonest end as a clock ("4:59"), then "+2" for the others
@@ -164,8 +168,13 @@ Errors, after `ERROR: `; each says what to do next:
 
 ## Safety and privacy
 
-- Nothing needs the user's yes. A label is the user's words tidied for the banner (48 bytes); it does not go through
-  `clean_text`, and nothing marks a label made while text from outside is in view.
+- Nothing needs the user's yes. A label is the user's words cleaned (`clean_text`) and tidied for the banner (48 bytes).
+- A timer started, or given more time (extended or started again), while text from outside is in view (a web page or
+  a photo the model can still see) is marked (`Reminder::outside`), since its label may be the page's words; nothing
+  takes the mark off. The tool learns both through `timers::ToolEnv`: `outside_in_view` from `consent::outside_in_view`,
+  and `read_outside`, `consent::saw_untrusted_text`, which `label_of` calls whenever a result reads a marked timer's
+  label back (start, list, cancel, add_time, and the errors that name running or recently ended timers). Its alarm's
+  note carries the mark to the user's next message too ([text from outside](README.md#text-from-outside), ZB-140).
 - The alarm stops on every way out: a key, its minute, leaving the app (`AlarmSound::stop_and_wait`), so no player
   process is left ringing after the app.
 - At most 10 timers, each at most 24 hours.
@@ -183,7 +192,10 @@ Offline:
   temporary folder of its own.
 - `tests/sim/tools_cli.py`: the timers block (`"id": "1oops"`, `true`, `1e300`, `" 1 "`, `""`, `"hours": "1 hour"`: a
   number that is not one cancels nothing), "START" in capitals, "minutes": "five" and "20 minutes" refused, a cancel
-  whose say claims a new timer.
+  whose say claims a new timer, a label with characters that show as nothing and a control character in it.
+- Text from outside: `tests/unit/timers_test.cpp` (`test_outside_timers`: marked when started, extended or restarted
+  with a page in view, read back from every result and error that names it, and carried by its alarm; `test_outside_fired`:
+  the note), `tests/unit/tools_test.cpp` (`test_outside_records`: through the tool, with consent).
 - `tests/sim/agent_loop_test.py`: a timer's say spoken with no second model call; two timers in one reply, both
   sentences, one call; a failed start's say not spoken; "I've set a timer" without a call withdrawn.
 - `tests/sim/selfheal_chat_e2e.py`: "minutes": "five" refused, then the corrected call starts one timer.

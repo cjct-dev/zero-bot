@@ -27,10 +27,12 @@
 #include "core/music_lib.h"
 #include "core/settings.h"
 #include "core/store.h"
+#include "core/timers.h"
 #include "core/upgrade.h"
 #include "net/http.h"
 #include "platform/audio.h"
 #include "platform/codec.h"
+#include "platform/sys.h"
 #include "smarthome/discovery.h"
 #include "smarthome/home.h"
 #if !ZB_CLI_ONLY
@@ -63,7 +65,11 @@ const Option kOptions[] = {
      [](Args &a, char **v, int &i, int) { a.ask = v[++i]; }},
     {"--chat", "", 0, "interactive text conversation on the terminal (/new starts a new one;\n"
                       "/wav FILE.wav says a request aloud, as --ask-wav does; /save saves it\n"
-                      "as SPACE twice does on the device: diagnostics, temporary)",
+                      "as SPACE twice does on the device: diagnostics, temporary"
+#if ZB_EXPERIMENTS
+                      "; in this test\nbuild, /due MINUTES lets what is due that much later go off, as on the device"
+#endif
+                      ")",
      [](Args &a, char **, int &, int) { a.chat = true; }},
     {"--ask-wav", "FILE.wav", 1, "run one spoken request: the recording (16-bit mono, 16 kHz) is transcribed by\n"
                                  "the speech-to-text service, and the answer spoken as on the device (not with\n"
@@ -220,6 +226,30 @@ bool said_aloud(const std::string &line, const std::function<void(const std::str
     if (read_speech(wav, pcm)) ask(wav, std::move(pcm));
     return true;
 }
+
+#if ZB_EXPERIMENTS
+// "/due MINUTES" in --chat (test builds only: it takes the user's own reminders and alerts from the store): the
+// timers, reminders and calendar alerts due by MINUTES from now go off, as on the device (Agent::went_off, as
+// App::fired calls it, without the banner, the sound or the speech): each is printed as "[due] its label", and what
+// the model is told of it rides with the next request. Only they see the time moved on. False for any other line.
+bool come_due(const std::string &line) {
+    if (line.compare(0, 5, "/due ") != 0) return false;
+    double minutes = 0;
+    if (!util::to_number(line.substr(5), minutes) || minutes < 0 || minutes > 7 * 24 * 60) {
+        printf("[error] /due takes a number of minutes, up to a week\n");
+        return true;
+    }
+    const time_t now = time(nullptr) + static_cast<time_t>(minutes * 60);
+    timers::Alarm alarm;   // no sound; what it holds is let go as it ends
+    std::vector<timers::Fired> due = alarm.poll(now, sys::now_ms(), false, true);
+    for (const timers::Fired &f : alarm.poll_reminders(now, sys::now_ms(), false, true)) due.push_back(f);
+    for (const timers::Fired &f : due) {
+        printf("[due] %s%s\n", f.label.c_str(), f.missed ? " (missed)" : "");
+        Agent::get().went_off(f, now);
+    }
+    return true;
+}
+#endif
 
 // --talk-over's microphone closes. What was said (none: as if cancelled) is handed over at once, or `late`
 // ms after, as App::when_online does while it connects to the phone.
@@ -596,8 +626,8 @@ void run_request(const std::string &text, std::vector<int16_t> pcm = {}) {
     fflush(stdout);
 }
 
-// --chat: a request a line, until the input ends. "/new" starts a new conversation, "/save" saves it and
-// "/wav FILE.wav" says a request aloud.
+// --chat: a request a line, until the input ends. "/new" starts a new conversation, "/save" saves it,
+// "/wav FILE.wav" says a request aloud, and in a test build "/due MINUTES" lets what is due by then go off.
 void chat_loop() {
     std::string line;
     while (printf("> "), fflush(stdout), std::getline(std::cin, line)) {
@@ -616,6 +646,9 @@ void chat_loop() {
             printf("[%s]%s%s\n", activity::saved_toast(r).c_str(), r.path.empty() ? "" : " ", r.path.c_str());
             continue;
         }
+#if ZB_EXPERIMENTS
+        if (come_due(line)) continue;
+#endif
         if (said_aloud(line, run_request)) continue;
         if (!util::trim(line).empty()) run_request(line);
     }

@@ -34,14 +34,22 @@ std::string make_label(const std::string &raw, long seconds);
 // well all are returned, and the caller asks which.
 std::vector<Reminder> match(const std::vector<Reminder> &running, const std::string &words);
 
+// What the timer tool is told of text from outside (a web page, a photo; agent/consent.h, which this file does not
+// reach): whether it is in what the model sees now, so that a timer started or changed then is marked
+// (Reminder::outside), and what to call when a result reads a marked timer's label back to the model, since the
+// label may be a page's words.
+struct ToolEnv {
+    bool outside_in_view = false;
+    std::function<void()> read_outside;
+};
 // The timer tool: actions start, cancel, list and add_time. Returns text for the model, starting
 // "ERROR: " when nothing was done. `now` is the current time, passed in so tests can fix it, with
 // how far the wall clock then stood from the steady one (`offset_ms`, see Store::reckon): the tool
 // works with the time as the timers reckon it, should the clock have been set just then.
-std::string run_tool(const json &args, time_t now, long long offset_ms = Store::kNoClock);
+std::string run_tool(const json &args, time_t now, long long offset_ms = Store::kNoClock, const ToolEnv &env = {});
 // The same at this moment, from both clocks: what the assistant's calls use. Just after the wall
 // clock has been set it first waits, kClockWaitMs at most, for the main loop to move the timers.
-std::string run_tool(const json &args);
+std::string run_tool(const json &args, const ToolEnv &env = {});
 
 // The clock that screens showing a timer's time left read. Screenshots fix it so that their
 // images do not depend on when they were taken; 0 returns to the real clock.
@@ -69,7 +77,16 @@ struct Fired {
     bool missed = false;
     bool late = false;        // a reminder or an alert noticed kMissedAfter or more late: the chat says when it was due
     bool rings = false;       // a timer, an alarm (but not one an earlier run left that is late: it chimes)
+    bool outside = false;     // its words may be a web page's (Reminder::outside, CalEvent::outside); snoozed, it stays so
 };
+
+// When it ended or was due, as the chat says it: "14:05" on the day of `now`, else a short date.
+std::string when(const Fired &f, time_t now);
+// What the model is told of it with the user's next message (Agent::add_context, given `f.outside` with it), so that
+// "give it five more minutes" means something: "The timer "Tea" ended at 14:05 and its alarm rang.", "The reminder
+// "Call the bank" went off at 09:00." (or "was due at 09:00 and went off late."); "" for one missed while the app
+// was closed, which is only shown.
+std::string context_note(const Fired &f, time_t now);
 
 // The banner over every screen while timers have ended and reminders have come due, and the ring: a
 // timer and an alarm ring until a key (kRingMs at most) and keep the music quiet meanwhile; any other
