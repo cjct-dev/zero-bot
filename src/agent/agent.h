@@ -61,8 +61,10 @@ public:
     void say(const std::string &text);               // speak a notice (reminders) without involving the model
     // Something the user has just seen or heard without the model taking part (a timer's alarm),
     // which what they say next may well be about ("give it five more minutes"). It rides along
-    // with their next message, if that comes within ten minutes.
-    void add_context(const std::string &note);
+    // with their next message, if that comes within ten minutes. `outside`: it holds words that may be
+    // a web page's (a reminder set while one was in view, Reminder::outside), so from that message on
+    // what the model sees holds text from outside (agent/consent.h).
+    void add_context(const std::string &note, bool outside = false);
 
     AgentState state();
     std::string detail();       // e.g. the tool currently running
@@ -118,6 +120,7 @@ private:
     std::string last_answer_;
     std::string context_;                   // see add_context (guarded by mtx_)
     time_t context_at_ = 0;
+    bool context_outside_ = false;          // some of context_ came from outside (guarded by mtx_)
     // DIAGNOSTICS (temporary): what trim_history took out of history_, for whole_conversation
     // (guarded by mtx_; at most kMaxEarlier messages, the rest counted in earlier_dropped_).
     json earlier_ = json::array();

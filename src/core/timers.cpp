@@ -173,8 +173,16 @@ std::string unique_label(const std::string &label, const std::vector<Reminder> &
         if (!taken(label + " " + std::to_string(n))) return label + " " + std::to_string(n);
 }
 
-json describe(const Reminder &r, time_t now) {
-    json j = {{"id", r.id}, {"label", r.text}};
+// A timer's label as a result gives it to the model. One started or changed while text from outside was in view
+// (Reminder::outside) may be labelled in a page's words, so reading it back makes what the model sees hold text from
+// outside again (ToolEnv::read_outside), as a list's item does.
+const std::string &label_of(const Reminder &r, const ToolEnv &env) {
+    if (r.outside && env.read_outside) env.read_outside();
+    return r.text;
+}
+
+json describe(const Reminder &r, time_t now, const ToolEnv &env) {
+    json j = {{"id", r.id}, {"label", label_of(r, env)}};
     const long left = static_cast<long>(r.due - now);
     if (left > 0) {
         j["time_left"] = length_words(left);
@@ -187,46 +195,49 @@ json describe(const Reminder &r, time_t now) {
 }
 
 // "Study (id 3, 40 minutes left), Pasta (id 5, 4 minutes 10 seconds left)"
-std::string summary(const std::vector<Reminder> &list, time_t now) {
+std::string summary(const std::vector<Reminder> &list, time_t now, const ToolEnv &env) {
     std::string out;
     for (auto &r : list)
-        out += (out.empty() ? "" : ", ") + r.text + " (id " + std::to_string(r.id) + ", " +
+        out += (out.empty() ? "" : ", ") + label_of(r, env) + " (id " + std::to_string(r.id) + ", " +
                (r.due > now ? length_words(static_cast<long>(r.due - now)) + " left" : std::string("ended")) + ")";
     return out;
 }
 
 // Why nothing is running, with the timer that has just ended if there is one, so the model can
 // tell the user it is already over.
-std::string none_running(time_t now) {
+std::string none_running(time_t now, const ToolEnv &env) {
     const auto recent = Store::get().recent_timers(now);
     if (recent.empty()) return "no timer is running";
-    return "no timer is running; the last one, " + recent.front().text + ", ended at " + end_text(recent.front().due, now);
+    return "no timer is running; the last one, " + label_of(recent.front(), env) + ", ended at " +
+           end_text(recent.front().due, now);
 }
 
 // The one running timer the arguments mean: by id, by words from its label, or the only one.
-bool pick(const json &a, const std::vector<Reminder> &running, time_t now, Reminder &out, std::string &err) {
+bool pick(const json &a, const std::vector<Reminder> &running, time_t now, const ToolEnv &env, Reminder &out,
+          std::string &err) {
     double idv = 0;
     if (num_arg(a, "id", idv)) {
         for (auto &r : running)   // compared as numbers: 1e300 made into an int is undefined
             if (r.id == idv) { out = r; return true; }
-        err = running.empty() ? none_running(now) : "no running timer has that id. Running: " + summary(running, now);
+        err = running.empty() ? none_running(now, env)
+                              : "no running timer has that id. Running: " + summary(running, now, env);
         return false;
     }
-    if (running.empty()) { err = none_running(now); return false; }
+    if (running.empty()) { err = none_running(now, env); return false; }
     const std::string words = str_arg(a, "label");
     const std::vector<Reminder> found = match(running, words);
     if (found.size() == 1) { out = found[0]; return true; }
     if (found.empty()) {
         const std::vector<Reminder> ended = match(Store::get().recent_timers(now), words);
         if (!ended.empty())
-            err = "the " + ended.front().text + " timer already ended at " + end_text(ended.front().due, now) +
-                  ". Still running: " + summary(running, now);
+            err = "the " + label_of(ended.front(), env) + " timer already ended at " + end_text(ended.front().due, now) +
+                  ". Still running: " + summary(running, now, env);
         else
-            err = "no running timer is called '" + words + "'. Running: " + summary(running, now) +
+            err = "no running timer is called '" + words + "'. Running: " + summary(running, now, env) +
                   ". Ask the user which one they mean";
         return false;
     }
-    err = "more than one timer could be meant: " + summary(found, now) +
+    err = "more than one timer could be meant: " + summary(found, now, env) +
           ". Ask the user which one, then call again with its label";
     return false;
 }
@@ -243,7 +254,7 @@ void read_clocks(long long &wall_ms, long long &steady_ms) {
 }
 
 // ---------------------------------------------------------------- actions
-std::string start(const json &a, time_t now, long long offset_ms) {
+std::string start(const json &a, time_t now, long long offset_ms, const ToolEnv &env) {
     const long seconds = length_arg(a);
     if (seconds < 0)
         return fail("give the length in minutes and/or seconds. If the user did not say how long, ask them");
@@ -252,43 +263,45 @@ std::string start(const json &a, time_t now, long long offset_ms) {
         return fail("a timer runs for at most 24 hours. For something further off, use reminder with the day and time");
     Store &store = Store::get();
     const std::vector<Reminder> running = store.timers();
-    const std::string label = unique_label(make_label(str_arg(a, "label"), seconds), running);
-    const int id = store.add_timer(label, seconds, now, offset_ms);
-    if (!id)
+    Reminder made;   // as it is kept, marked while text from outside is in view
+    made.text = unique_label(make_label(str_arg(a, "label"), seconds), running);
+    made.outside = env.outside_in_view;
+    made.id = store.add_timer(made.text, seconds, now, offset_ms, made.outside);
+    if (!made.id)
         return fail(std::to_string(Store::kMaxTimers) + " timers are already running, which is the most at once. Tell the "
                     "user and offer to cancel one");
-    json out = {{"started", {{"id", id}, {"label", label}, {"length", length_words(seconds)},
+    json out = {{"started", {{"id", made.id}, {"label", label_of(made, env)}, {"length", length_words(seconds)},
                              {"ends_at", end_text(now + seconds, now)}}}};
     if (!running.empty()) out["other_timers_running"] = running.size();
     return reply(out);
 }
 
-std::string cancel(const json &a, time_t now) {
+std::string cancel(const json &a, time_t now, const ToolEnv &env) {
     Store &store = Store::get();
     const std::vector<Reminder> running = store.timers();
     if (bool_arg(a, "all")) {
-        if (running.empty()) return fail(none_running(now) + ", so there was nothing to cancel");
+        if (running.empty()) return fail(none_running(now, env) + ", so there was nothing to cancel");
         store.clear_timers();
         json names = json::array();
-        for (auto &r : running) names.push_back(r.text);
+        for (auto &r : running) names.push_back(label_of(r, env));
         return reply(json{{"cancelled", names}});
     }
     if (running.size() > 1 && significant(str_arg(a, "label")).empty() && !given(a, "id"))
-        return fail(std::to_string(running.size()) + " timers are running: " + summary(running, now) +
+        return fail(std::to_string(running.size()) + " timers are running: " + summary(running, now, env) +
                     ". Ask the user which one to cancel, or whether to cancel all of them (all: true)");
     Reminder t;
     std::string err;
-    if (!pick(a, running, now, t, err)) return fail(err);
-    if (!store.delete_timer(t.id)) return fail("the " + t.text + " timer has just ended");
-    json out = {{"cancelled", json::array({t.text})}};
+    if (!pick(a, running, now, env, t, err)) return fail(err);
+    if (!store.delete_timer(t.id)) return fail("the " + label_of(t, env) + " timer has just ended");
+    json out = {{"cancelled", json::array({label_of(t, env)})}};
     json rest = json::array();
     for (auto &r : running)
-        if (r.id != t.id) rest.push_back(r.text);
+        if (r.id != t.id) rest.push_back(label_of(r, env));
     if (!rest.empty()) out["still_running"] = rest;
     return reply(out);
 }
 
-std::string add_time(const json &a, time_t now, long long offset_ms) {
+std::string add_time(const json &a, time_t now, long long offset_ms, const ToolEnv &env) {
     const long extra = length_arg(a);
     if (extra <= 0) return fail("say how much time to add, in minutes and/or seconds");
     Store &store = Store::get();
@@ -321,33 +334,38 @@ std::string add_time(const json &a, time_t now, long long offset_ms) {
             }
         }
     }
+    // A timer changed while text from outside is in view is marked, as one started then is.
     if (restart) {
         if (extra > kMaxSeconds) return fail("a timer runs for at most 24 hours");
-        if (!store.restart_timer(again.id, extra, now, offset_ms))
+        if (!store.restart_timer(again.id, extra, now, offset_ms, env.outside_in_view))
             return fail(std::to_string(Store::kMaxTimers) + " timers are already running, which is the most at once");
         again.due = now + extra;
-        return reply(json{{"restarted", describe(again, now)},
+        again.outside = again.outside || env.outside_in_view;
+        return reply(json{{"restarted", describe(again, now, env)},
                          {"note", "it had already ended, so it now runs again for " + length_words(extra) + " from now"}});
     }
     Reminder t;
     std::string err;
-    if (!pick(a, running, now, t, err)) return fail(err);
+    if (!pick(a, running, now, env, t, err)) return fail(err);
     if (t.due - now + extra > kMaxSeconds) return fail("a timer runs for at most 24 hours");
-    if (!store.extend_timer(t.id, extra)) return fail("the " + t.text + " timer has just ended");
+    if (!store.extend_timer(t.id, extra, env.outside_in_view))
+        return fail("the " + label_of(t, env) + " timer has just ended");
     t.due += extra;
-    json out = describe(t, now);
+    t.outside = t.outside || env.outside_in_view;
+    json out = describe(t, now, env);
     out["added"] = length_words(extra);
     return reply(json{{"extended", out}});
 }
 
-std::string list(time_t now) {
+std::string list(time_t now, const ToolEnv &env) {
     Store &store = Store::get();
     json arr = json::array();
-    for (auto &r : store.timers()) arr.push_back(describe(r, now));
+    for (auto &r : store.timers()) arr.push_back(describe(r, now, env));
     json out = {{"timers", arr}};
     if (arr.empty()) out["note"] = "no timer is running";
     json ended = json::array();
-    for (auto &r : store.recent_timers(now)) ended.push_back({{"label", r.text}, {"ended_at", end_text(r.due, now)}});
+    for (auto &r : store.recent_timers(now))
+        ended.push_back({{"label", label_of(r, env)}, {"ended_at", end_text(r.due, now)}});
     if (!ended.empty()) out["ended_recently"] = ended;
     return reply(out);
 }
@@ -439,7 +457,7 @@ std::vector<Reminder> match(const std::vector<Reminder> &running, const std::str
 }
 
 // ---------------------------------------------------------------- the tool
-std::string run_tool(const json &args, time_t now, long long offset_ms) {
+std::string run_tool(const json &args, time_t now, long long offset_ms, const ToolEnv &env) {
     // The time as the timers reckon it. Read just as the wall clock was set, it can be on the other
     // side of the step from them (the main loop sees a step on its next tick): what is left and
     // what has just ended then still compare like with like, and a timer started now is added by
@@ -447,14 +465,14 @@ std::string run_tool(const json &args, time_t now, long long offset_ms) {
     now = Store::get().reckon(now, offset_ms);
     if (const std::string bad = not_a_number(args); !bad.empty()) return fail(bad);
     const std::string action = util::lower(str_arg(args, "action"));
-    if (action == "start") return start(args, now, offset_ms);
-    if (action == "cancel") return cancel(args, now);
-    if (action == "list") return list(now);
-    if (action == "add_time") return add_time(args, now, offset_ms);
+    if (action == "start") return start(args, now, offset_ms, env);
+    if (action == "cancel") return cancel(args, now, env);
+    if (action == "list") return list(now, env);
+    if (action == "add_time") return add_time(args, now, offset_ms, env);
     return fail("action must be start, cancel, list or add_time");
 }
 
-std::string run_tool(const json &args) {
+std::string run_tool(const json &args, const ToolEnv &env) {
     long long wall = 0, steady = 0;
     read_clocks(wall, steady);
     // Just after the wall clock is set, the timers are on the old clock until the main loop moves
@@ -466,7 +484,7 @@ std::string run_tool(const json &args) {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
         read_clocks(wall, steady);
     }
-    return run_tool(args, static_cast<time_t>(wall / 1000), wall - steady);
+    return run_tool(args, static_cast<time_t>(wall / 1000), wall - steady, env);
 }
 
 time_t now() {
@@ -489,6 +507,20 @@ unsigned long ms_to_next_second() {
     return static_cast<unsigned long>(1000 - wall % 1000);
 }
 
+// ---------------------------------------------------------------- what went off
+std::string when(const Fired &f, time_t now) {
+    const bool today = util::format_time(f.at, "%Y-%m-%d") == util::format_time(now, "%Y-%m-%d");
+    return today ? util::format_time(f.at, "%H:%M") : util::short_date(f.at);
+}
+
+std::string context_note(const Fired &f, time_t now) {
+    if (f.missed) return "";
+    const std::string at = when(f, now);
+    if (f.kind == Fired::Kind::Timer) return "The timer \"" + f.label + "\" ended at " + at + " and its alarm rang.";
+    return "The reminder \"" + f.label + "\" " +
+           (f.late ? "was due at " + at + " and went off late." : "went off at " + at + ".");
+}
+
 // ---------------------------------------------------------------- the alarm
 Alarm::Alarm(Sound sound) : sound_(std::move(sound)) {}
 
@@ -506,6 +538,7 @@ std::vector<Fired> Alarm::poll(time_t now, unsigned long now_ms, bool recording,
         f.id = r.id;
         f.label = r.text;
         f.at = r.due;
+        f.outside = r.outside;
         // Only a timer carried over from an earlier run can have ended unseen, while the app was
         // closed. One set in this run rings however late its end is noticed (the microphone was
         // open for a long time): the app has been here all along.
@@ -532,6 +565,7 @@ std::vector<Fired> Alarm::poll_reminders(time_t now, unsigned long now_ms, bool 
         f.id = d.id;
         f.label = d.text;
         f.at = d.at;
+        f.outside = d.outside;
         // One rule for reminders and alerts, however long the app was closed: up to Store::kLateSeconds late,
         // on the banner; later, missed. An alarm an earlier run left rings only on time, as a timer does.
         f.missed = d.late > Store::kLateSeconds;
@@ -579,7 +613,7 @@ Alarm::Key Alarm::key(bool tab, bool snooze, time_t now) {
     if (snooze && !tab)
         for (const Fired &f : shown_)
             if (f.kind != Fired::Kind::Timer) {
-                Store::get().add_reminder(f.label, now + kSnoozeSeconds, "", f.kind == Fired::Kind::Alarm);
+                Store::get().add_reminder(f.label, now + kSnoozeSeconds, "", f.kind == Fired::Kind::Alarm, 0, f.outside);
                 snoozed = true;
             }
     stop();

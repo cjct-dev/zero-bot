@@ -13,6 +13,17 @@ namespace tools {
 
 namespace {
 
+// The network the device is on. On a hotel's or a café's network its name is someone else's words: cleaned as kept text
+// is (clean_text), no longer than a Wi-Fi name can be (32 bytes), and given on its own, as data. It is not counted as
+// text from outside: the smart_home tool exists only on networks the user has set up, whose names are the user's own,
+// and marking every status read would make every change after it ask (docs/tools/device.md).
+json wifi_json(const net_status::WiFi &wifi) {
+    json out = {{"network", util::truncate_utf8(clean_text(wifi.ssid), 32, "")}};
+    double signal = 0;
+    if (util::to_number(wifi.signal, signal)) out["signal_percent"] = clamp_int(signal, 0, 100);
+    return out;
+}
+
 std::string t_device(const json &a, Context &) {
     const std::string setting = util::lower(str_arg(a, "setting"));
     const Settings s = Settings::get();
@@ -24,7 +35,7 @@ std::string t_device(const json &a, Context &) {
         // The list Network Manager already has: asking it to scan again takes seconds, and on this
         // radio a scan also interrupts Bluetooth audio.
         const net_status::WiFi wifi = net_status::wifi(4000);
-        if (wifi.connected) out["wifi"] = wifi.entry;
+        if (wifi.connected) out["wifi"] = wifi_json(wifi);
         return out.dump(-1, ' ', false, json::error_handler_t::replace);
     }
     double value = 0;

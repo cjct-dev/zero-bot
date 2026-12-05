@@ -88,12 +88,18 @@ Errors, after `ERROR: `:
 
 ## Safety and privacy
 
-Nothing beyond the shared rules. It reads only; the size of what it returns is capped (40 entries) because each result
-is sent again with every later request in the conversation.
+It reads only; the size of what it returns is capped (40 entries) because each result is sent again with every later
+request in the conversation. An event or a reminder made while text from outside was in view (a web page, a photo) is
+marked, and listing one (`event_json`, `reminder_json`) puts text from outside before the model again, so a smart-home
+change or a memory then waits for the user's yes ([text from outside](README.md#text-from-outside), ZB-140). Only what
+is listed counts: an entry a search leaves out, or one past the cap, is not read back.
 
 ## Tests
 
 Offline:
+
+- `tests/unit/tools_test.cpp`, `test_outside_records`: a search that finds only an unmarked event reads nothing from
+  outside; one that finds a marked reminder, and the whole fortnight, do.
 
 - `tests/sim/tools_cli.py`: a year's range with a daily event (cut at 40), `to` before `from`, `from` "next week"; in
   the reminders block, a weekly reminder listed each week of a range, and listed once when found by search.

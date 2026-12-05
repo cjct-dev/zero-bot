@@ -667,6 +667,11 @@ devices, with or without this app.
   conversation is marked so, and so is a list started then: read back later (shown, taken off, or the list
   named), it counts as text from outside again, so that every smart-home change and memory then needs your
   yes, as after the page itself.
+- The same goes for a calendar event, a reminder or a timer the assistant sets or changes while a web
+  page or a photo is part of the conversation: it is marked so, and its words count as text from outside
+  whenever they come back to the assistant (listed, or going off, even after you have started a new
+  conversation), so a reminder a page planted cannot switch anything or change a memory without your yes.
+  The mark stays when you edit the event in Settings.
 - Payment card numbers, IBANs, UK National Insurance numbers and US Social Security numbers are never
   sent in a web search or kept as a memory or on a list: the assistant says what kind of number it found
   (never the number) and leaves it out.

@@ -3,6 +3,7 @@
 
 #include <algorithm>
 
+#include "agent/consent.h"
 #include "agent/tools/events.h"
 #include "agent/tools/say_checks.h"
 #include "core/store.h"
@@ -37,6 +38,7 @@ std::string t_calendar_add(const json &a, Context &ctx) {
     if (in_the_past(e)) return past_error();
     if (!given(a, "remind_minutes_before") && e.all_day && e.repeat == "yearly")
         e.remind_min = 0;   // a birthday nobody is told about is no use
+    e.outside = consent::outside_in_view();   // its title and notes may be a page's words (CalEvent::outside)
     e.id = Store::get().add_event(e);
     e.created = time(nullptr);
     return json{{"saved", event_json(e)}}.dump();

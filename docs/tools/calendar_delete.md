@@ -58,7 +58,8 @@ that names only the deletion, or after the step it lacked ([failures](README.md#
 ## Safety and privacy
 
 Nothing beyond the shared rules. A delete needs no yes; a repeating event goes whole, as the description tells the
-model. The settings page (*Your data → Calendar*) can delete one event or all of them, behind its own question.
+model. Its result ("deleted") and its errors name no event's words, so a marked event (made while text from outside was
+in view, [calendar_add](calendar_add.md#text-from-outside)) is not read back by it. The settings page (*Your data → Calendar*) can delete one event or all of them, behind its own question.
 
 ## Tests
 

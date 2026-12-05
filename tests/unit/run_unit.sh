@@ -54,10 +54,13 @@ TIMERS="src/core/timers.cpp src/core/store.cpp src/platform/audio.cpp src/platfo
 # tether) and audio.cpp.
 RADIO="src/core/radio.cpp src/core/tether.cpp"
 # The tools' foundations: the calculator, the check for card and ID numbers, the memory and list tools (with the store,
-# the settings and say's checks), the result cards and the tool runner (tools_test.cpp gives it a stand-in registry),
-# with util.cpp, proc.cpp, sys.cpp and consent.cpp from above and common.cpp from SEARCH.
+# the settings and say's checks), the calendar, reminder and timer tools (with the timers from TIMERS), the result cards
+# and the tool runner (tools_test.cpp gives it a stand-in registry), with util.cpp, proc.cpp, sys.cpp and consent.cpp
+# from above and common.cpp from SEARCH.
 TOOLS="src/agent/calc.cpp src/agent/tools/sensitive.cpp src/agent/tools/memory_save.cpp src/agent/tools/memory_delete.cpp
-       src/agent/tools/list.cpp src/agent/tools/say_checks.cpp src/agent/card.cpp src/agent/tools/run.cpp"
+       src/agent/tools/list.cpp src/agent/tools/say_checks.cpp src/agent/card.cpp src/agent/tools/run.cpp
+       src/agent/tools/events.cpp src/agent/tools/calendar_add.cpp src/agent/tools/calendar_update.cpp
+       src/agent/tools/calendar_list.cpp src/agent/tools/reminder.cpp src/agent/tools/timer.cpp"
 # DIAGNOSTICS (temporary): the activity log and saved conversations, with util.cpp from above.
 DIAG="src/core/activity.cpp src/core/settings.cpp"
 # What an older version left behind (core_test), with util.cpp and proc.cpp from above.
@@ -113,7 +116,10 @@ $WRAP $CXX -o "$OUT/tools_test" "$OUT/tests_unit_tools_test.o" "$(obj_of src/age
     "$(obj_of src/agent/card.cpp)" "$(obj_of src/agent/tools/run.cpp)" \
     "$(obj_of src/agent/consent.cpp)" "$(obj_of src/agent/tools/memory_save.cpp)" "$(obj_of src/agent/tools/memory_delete.cpp)" \
     "$(obj_of src/agent/tools/list.cpp)" "$(obj_of src/agent/tools/say_checks.cpp)" "$(obj_of src/core/store.cpp)" "$(obj_of src/core/settings.cpp)" \
-    "$(obj_of src/platform/sys.cpp)" -lpthread
+    "$(obj_of src/platform/sys.cpp)" "$(obj_of src/agent/tools/events.cpp)" "$(obj_of src/agent/tools/calendar_add.cpp)" \
+    "$(obj_of src/agent/tools/calendar_update.cpp)" "$(obj_of src/agent/tools/calendar_list.cpp)" \
+    "$(obj_of src/agent/tools/reminder.cpp)" "$(obj_of src/agent/tools/timer.cpp)" "$(obj_of src/core/timers.cpp)" \
+    "$(obj_of src/platform/audio.cpp)" "$(obj_of src/platform/codec.cpp)" -ldl -lpthread
 # The Fire TV driver's own tests; firetv_cli is what tests/sim/firetv_e2e.py drives against its mock.
 $WRAP $CXX -o "$OUT/firetv_test" "$OUT/tests_unit_firetv_test.o" $objs -lcurl -lcrypto -lpthread
 $WRAP $CXX -o "$OUT/firetv_cli" "$OUT/tests_unit_firetv_cli.o" $objs -lcurl -lcrypto -lpthread
@@ -212,7 +218,7 @@ echo "=== diagnostics: saved conversations (temporary)"
 echo "=== radio"
 TMPDIR="$state" python3 -I tests/unit/radio_peer.py "$OUT/radio_test" || failed=1
 
-echo "=== tools: calculator, dates, time zones, helper programs, card and ID numbers, hidden characters, the user's yes, the list tool, result cards"
+echo "=== tools: calculator, dates, time zones, helper programs, card and ID numbers, hidden characters, the user's yes, the list tool, events, reminders and timers from outside, result cards"
 TZ=UTC "$OUT/tools_test" "$state" || failed=1
 
 echo "=== timers"

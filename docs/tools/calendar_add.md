@@ -114,9 +114,9 @@ put it in for next year?") is spoken as it is; a "Done" is withdrawn (`claims_do
 
 ## Safety and privacy
 
-- Nothing here waits for the user's yes, and an event added while text from outside is in view (a web page, a photo)
-  is not marked as such ([text from outside](README.md#text-from-outside)). Events are not in the prompt: they reach the
-  model only when calendar_list or calendar_update reads them.
+- Nothing here waits for the user's yes. An event added while text from outside is in view (a web page, a photo) is
+  marked, and read back as text from outside ([below](#text-from-outside), ZB-140). Events are not in the prompt: they
+  reach the model only when a calendar tool's result reads them, or as an alert's note.
 - Titles and notes are cleaned and capped ([below](#titles-notes-and-alert-lead-times)); there is no check for card or
   ID numbers, which memories and search queries have ([sensitive numbers](README.md#sensitive-numbers)).
 - There is no cap on the number of events.
@@ -138,6 +138,9 @@ Offline:
 - `tests/sim/selfheal_chat_e2e.py`: the misspelt name corrected and the event saved once; "Shall I put it in for ...
   instead?" after a date in the past is spoken, not withdrawn.
 - `tests/sim/agent_loop_test.py`: "Done, I've added it to your calendar." with no call behind it is withdrawn.
+- Text from outside: `tests/unit/tools_test.cpp` (`test_outside_records`: an event made or changed after a page is
+  marked, and read back as text from outside), `tests/unit/core_test.cpp` (`test_marks_kept`: the file, and a Settings
+  edit from a copy read before the mark), `tests/unit/timers_test.cpp` (`test_outside_fired`: a marked event's alert).
 - Screenshots: `60-calendar`, `61-event`, `63-event-birthday` in `tests/sim/screens/golden/`.
 
 Live (the scored set's `CASES` in `tests/agent/agent_eval.py`, the suite in `tests/agent/suite/cases.json`):
@@ -202,7 +205,9 @@ Live (the scored set's `CASES` in `tests/agent/agent_eval.py`, the suite in `tes
   (`~/.local/share/zero-bot/`), written whole on every change, atomically (a temporary file, synced, then renamed:
   `util::write_file_atomic`), mode 0600.
 - A record holds `id`, `title`, `start` (an instant), `end` (0 for none), `notes`, `remind_min` (-1 for no alert),
-  `repeat`, `all_day`, `alerted_for` (the occurrence whose alert has fired) and `created`.
+  `repeat`, `all_day`, `alerted_for` (the occurrence whose alert has fired) and `created`; and `"outside": true` on one
+  made or changed while text from outside was in view (written only when set: a file of an earlier version reads as
+  unmarked).
 - Events, reminders, timers and memories draw ids from one counter (`Store::next_id_`), so no two of them share an id.
 - One lock, `Store::mtx_`, guards every store; the UI thread takes it every second. No file is written with it held:
   a change queues the file's new contents under the lock and writes them once it is let go, before the change returns
@@ -211,7 +216,8 @@ Live (the scored set's `CASES` in `tests/agent/agent_eval.py`, the suite in `tes
 - A write that fails (a full card) leaves the old file whole; the change stands in memory for this run and the model is
   not told.
 - The other writer is *Settings → Your data → Calendar* (`src/ui/settings_data.cpp`): add, edit every field, delete,
-  delete all. What is typed there is trimmed only.
+  delete all. What is typed there is trimmed only. An edit there keeps the event's mark (the store keeps it on every
+  update, `Store::update_event`), and an event added there has none.
 
 ### Times, repeats and time zones
 
@@ -225,6 +231,16 @@ Live (the scored set's `CASES` in `tests/agent/agent_eval.py`, the suite in `tes
   its whole day.
 - A repeating event changes and goes as a whole: no tool changes a single occurrence.
 - Repeats are worked out in the zone the device is in now, from a start kept as an instant (ZB-136, above).
+
+### Text from outside
+
+An event made by calendar_add, or changed by calendar_update, while text from outside is in view
+(`consent::outside_in_view`: a web page or a photo the model can still see) is marked (`CalEvent::outside`), since its
+title and notes may be the page's words. Nothing takes the mark off. `event_json` calls `consent::saw_untrusted_text()`
+for a marked event, so every result that reads one back (calendar_list, calendar_add's and calendar_update's) puts text
+from outside before the model again, and a smart-home change or a memory then waits for the user's yes
+([text from outside](README.md#text-from-outside)). Its alert carries the mark too: the note it adds to the user's next
+message does the same from that message on. Nothing the model reads shows the mark (ZB-140).
 
 ### An event as the model reads it
 
@@ -268,4 +284,6 @@ Live (the scored set's `CASES` in `tests/agent/agent_eval.py`, the suite in `tes
 - Up to six hours late (counted from the alert's time, or from when the event was entered if later), it still comes up
   on the banner and the chat says when it was due; later, the chat shows a "Missed reminder" line only.
 - A note, "The reminder "Dentist at 10:30" went off at 10:00.", rides along with the user's next message within ten
-  minutes (`Agent::add_context`), so that "remind me again in an hour" means something to the model.
+  minutes (`Agent::add_context`, `timers::context_note`), so that "remind me again in an hour" means something to the
+  model; a marked event's note brings text from outside with it ([above](#text-from-outside)), and a snoozed alert's
+  reminder keeps the mark.

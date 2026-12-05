@@ -77,9 +77,12 @@ Errors, after `ERROR: ` (besides those calendar_add shares for dates, lengths, r
 
 ## Safety and privacy
 
-Nothing beyond the shared rules: as calendar_add, no yes is asked and nothing is marked as from outside. There is no
-way to change a single occurrence of a repeating event: a change applies to the whole series, which the description
-says.
+As calendar_add, no yes is asked. An event changed while text from outside is in view (a web page, a photo) is marked,
+whoever made it, since the new title or notes may be the page's words; a marked event stays marked whatever is changed
+later, here or in Settings, and its result reads it back as text from outside
+([text from outside](calendar_add.md#text-from-outside), ZB-140; `tests/unit/tools_test.cpp`,
+`test_outside_records`). There is no way to change a single occurrence of a repeating event: a change applies to the
+whole series, which the description says.
 
 ## Tests
 

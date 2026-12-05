@@ -130,24 +130,24 @@ void App::update_timers(unsigned long now_ms) {
 void App::fired(const std::vector<timers::Fired> &list) {
     using Kind = timers::Fired::Kind;
     const bool speak = Settings::get().speak_replies;
+    const time_t now = time(nullptr);
     std::string names;   // the timers that ring
     for (const timers::Fired &f : list) {
         const bool timer = f.kind == Kind::Timer;
-        const bool today = util::format_time(f.at, "%Y-%m-%d") == util::format_time(time(nullptr), "%Y-%m-%d");
-        const std::string at = today ? util::format_time(f.at, "%H:%M") : util::short_date(f.at);
+        const std::string at = timers::when(f, now);
         if (f.missed) {
             chat.add_alert(timer ? "Missed timer: " + f.label + " (ended " + at + ")" : "Missed reminder: " + f.label + " (due " + at + ")");
             continue;
         }
-        // What the user says next may be about it: "give it five more minutes", "remind me again in an hour".
+        // What the user says next may be about it: "give it five more minutes", "remind me again in an hour". Words a
+        // web page may have put there (Fired::outside) come back before the model as text from outside.
+        Agent::get().add_context(timers::context_note(f, now), f.outside);
         if (timer) {
             chat.add_alert("Time's up: " + f.label);
             names += (names.empty() ? "" : ", ") + f.label;
-            Agent::get().add_context("The timer \"" + f.label + "\" ended at " + at + " and its alarm rang.");
             continue;
         }
         chat.add_alert(f.late ? f.label + " (due " + at + ")" : f.label);
-        Agent::get().add_context("The reminder \"" + f.label + "\" " + (f.late ? "was due at " + at + " and went off late." : "went off at " + at + "."));
         if (!f.rings) audio::chime(2);
         if (speak) Agent::get().say(f.kind == Kind::Alarm ? f.label : "Reminder. " + f.label);
     }

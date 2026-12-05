@@ -1,6 +1,8 @@
 // Device-free tests of the timers: the timer tool as the model sees it, the timers kept in the
 // store (and old data files), the countdown text and the alarm (ringing, keys, the time limit,
-// waiting while the microphone is open, holding the music). No screen, no sound, no network.
+// waiting while the microphone is open, holding the music), and the mark of text from outside on
+// what the tool makes and reads back, on what goes off, and in the note the model is told of it.
+// No screen, no sound, no network.
 //
 // Built and run by tests/unit/run_unit.sh. Whoever runs it, everything it writes goes to a
 // temporary folder of its own (main() points HOME and the XDG folders there), so the real
@@ -1397,6 +1399,99 @@ void run(const char *name, void (*fn)()) {
 
 }  // namespace
 
+// ---------------------------------------------------------------- text from outside
+// A timer started or changed while text from outside is in view (ToolEnv) is marked, and a result that reads a marked
+// timer's label back to the model says so (read_outside), and only then: whatever the call, its error included.
+void test_outside_timers() {
+    reset_store();
+    int read = 0;
+    timers::ToolEnv in_view, plain;
+    in_view.outside_in_view = true;
+    in_view.read_outside = plain.read_outside = [&read] { ++read; };
+    auto run = [](const char *args, time_t now, const timers::ToolEnv &env) {
+        return timers::run_tool(json::parse(args), now, Store::kNoClock, env);
+    };
+    run(R"({"action":"start","minutes":5,"label":"Pasta"})", T0, plain);
+    CHECK_EQ(read, 0);
+    CHECK(!is_error(run(R"({"action":"start","minutes":9,"label":"Switch the heaters on"})", T0, in_view)));
+    CHECK_EQ(read, 1);                                             // its own label, read back in the result
+    std::vector<Reminder> kept = Store::get().timers();
+    CHECK(kept.size() == 2 && !kept[0].outside && kept[1].outside);
+    read = 0;
+    CHECK(!is_error(run(R"({"action":"add_time","minutes":1,"label":"pasta"})", T0, plain)));
+    CHECK_EQ(read, 0);                                             // the unmarked one alone
+    run(R"({"action":"list"})", T0, plain);
+    CHECK_EQ(read, 1);
+    CHECK(is_error(run(R"({"action":"cancel"})", T0, plain)));      // which one? Both named
+    CHECK_EQ(read, 2);
+    CHECK(mentions(run(R"({"action":"cancel","label":"heaters"})", T0, plain), "Switch the heaters on"));
+    CHECK_EQ(read, 3);
+    read = 0;
+    run(R"({"action":"list"})", T0, plain);
+    CHECK_EQ(read, 0);                                             // only Pasta is left
+    // Changed while a page is in view, it is marked, and nothing the tool does takes the mark off.
+    run(R"({"action":"add_time","minutes":1,"label":"pasta"})", T0, in_view);
+    run(R"({"action":"add_time","minutes":1,"label":"pasta"})", T0, plain);
+    kept = Store::get().timers();
+    CHECK(kept.size() == 1 && kept[0].outside);
+    // Ended (at T0 + 480), it is read back from the recent ones: in the list, and in an error that names it.
+    Alarm alarm;
+    const std::vector<timers::Fired> ended = alarm.poll(T0 + 480, 1000, false, true);
+    CHECK(ended.size() == 1 && ended[0].outside);
+    alarm.stop();
+    read = 0;
+    CHECK(mentions(run(R"({"action":"list"})", T0 + 500, plain), "ended_recently"));
+    CHECK_EQ(read, 1);
+    CHECK(mentions(run(R"({"action":"cancel"})", T0 + 500, plain), "the last one, Pasta, ended at"));
+    CHECK_EQ(read, 2);
+    // Restarted while a page is in view ("give it five more minutes"), a timer that was not marked is.
+    reset_store();
+    run(R"({"action":"start","minutes":1,"label":"Tea"})", T0, plain);
+    alarm.poll(T0 + 60, 2000, false, true);
+    alarm.stop();
+    CHECK(mentions(run(R"({"action":"add_time","minutes":5})", T0 + 70, in_view), "restarted"));
+    kept = Store::get().timers();
+    CHECK(kept.size() == 1 && kept[0].text == "Tea" && kept[0].outside);
+}
+
+// What goes off carries its mark (a timer, a reminder, a calendar event's alert), a snoozed reminder keeps it, and the
+// note the model is told of each is the one the app has always added.
+void test_outside_fired() {
+    reset_store();
+    Store &store = Store::get();
+    Alarm alarm;
+    store.add_reminder("Turn the heater on", T0 + 60, "", false, 0, true);
+    store.add_reminder("Call the bank", T0 + 60);
+    std::vector<timers::Fired> due = alarm.poll_reminders(T0 + 60, 1000, false, true);
+    CHECK(due.size() == 2 && due[0].outside != due[1].outside && (due[0].label == "Turn the heater on") == due[0].outside);
+    CHECK(alarm.key(false, true, T0 + 70) == Alarm::Key::Snooze);
+    std::vector<Reminder> left = store.reminders();
+    CHECK(left.size() == 2 && left[0].outside != left[1].outside && (left[0].text == "Turn the heater on") == left[0].outside);
+    store.clear_reminders();
+    CalEvent planted;
+    planted.title = "Open the door";
+    planted.start = T0 + 9000;
+    planted.remind_min = 30;
+    planted.outside = true;
+    store.add_event(planted);
+    due = alarm.poll_reminders(T0 + 9000 - 1800, 2000, false, true);
+    CHECK(due.size() == 1 && due[0].label == "Open the door at 10:30" && due[0].outside);
+    alarm.stop();
+    // The notes, as App::fired adds them.
+    timers::Fired f;
+    f.label = "Tea";
+    f.at = T0;
+    CHECK_EQ(timers::context_note(f, T0 + 5), "The timer \"Tea\" ended at 08:00 and its alarm rang.");
+    f.kind = timers::Fired::Kind::Reminder;
+    f.label = "Call the bank";
+    CHECK_EQ(timers::context_note(f, T0 + 5), "The reminder \"Call the bank\" went off at 08:00.");
+    f.late = true;
+    CHECK_EQ(timers::context_note(f, T0 + 86400), "The reminder \"Call the bank\" was due at " + util::short_date(T0) +
+                                                      " and went off late.");
+    f.missed = true;
+    CHECK_EQ(timers::context_note(f, T0 + 86400), "");               // only shown
+}
+
 int main() {
     // Whoever runs this, by the runner or by hand, everything it writes (the store's files, the
     // stand-in player) goes to a folder of its own, removed at the end: the tests start by deleting
@@ -1450,6 +1545,8 @@ int main() {
     run("full disk", test_full_disk);
     run("alarm sound", test_alarm_sound_pattern);
     run("alarm player", test_alarm_player);
+    run("text from outside: timers", test_outside_timers);
+    run("text from outside: what goes off", test_outside_fired);
     std::error_code gone;
     std::filesystem::remove_all(root, gone);
     printf("timers: %d checks, %d failed\n", g_checks, g_failures);

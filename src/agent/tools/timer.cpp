@@ -1,6 +1,7 @@
 // The timer tool: countdown timers.
 #include "agent/tools/common.h"
 
+#include "agent/consent.h"
 #include "agent/tools/say_checks.h"
 #include "core/timers.h"
 
@@ -8,7 +9,8 @@ namespace tools {
 
 namespace {
 
-// The actions live in core/timers.cpp, where the unit tests reach them.
+// The actions live in core/timers.cpp, where the unit tests reach them; what they need of text from outside is passed
+// in (timers::ToolEnv). A label is kept and shown again, as an event's title is, so it is cleaned as one is.
 std::string t_timer(const json &a, Context &ctx) {
     if (util::lower(str_arg(a, "action")) == "cancel")
         if (const std::string more = claims_new(a, ctx, "cancelling a timer starts no new one",
@@ -16,7 +18,13 @@ std::string t_timer(const json &a, Context &ctx) {
                                                 "this cancel together, in one reply; or send say naming only the cancellation");
             !more.empty())
             return fail(more);
-    return timers::run_tool(a);
+    json args = a;
+    if (args.contains("label") && args["label"].is_string())
+        args["label"] = clean_text(args["label"].get<std::string>());
+    timers::ToolEnv env;
+    env.outside_in_view = consent::outside_in_view();
+    env.read_outside = consent::saw_untrusted_text;
+    return timers::run_tool(args, env);
 }
 
 // list: the time left is in the result, not known up front.
