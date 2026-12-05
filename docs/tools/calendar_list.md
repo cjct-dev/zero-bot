@@ -100,7 +100,6 @@ Offline:
 
 - `tests/unit/tools_test.cpp`, `test_outside_records`: a search that finds only an unmarked event reads nothing from
   outside; one that finds a marked reminder, and the whole fortnight, do.
-
 - `tests/sim/tools_cli.py`: a year's range with a daily event (cut at 40), `to` before `from`, `from` "next week"; in
   the reminders block, a weekly reminder listed each week of a range, and listed once when found by search.
 - `tests/unit/core_test.cpp`, `test_next_occurrence`; `tests/unit/timers_test.cpp`, `test_repeating_reminder` (a

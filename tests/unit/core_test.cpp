@@ -429,9 +429,7 @@ void test_lists() {
     CHECK(util::load_json(file, json::object()) == json::array());
 }
 
-// ---------------------------------------------------------------- the main loop's sleep
-// The main loop sleeps in uiq::wait until its next work (ZB-036): something posted, or a key (wake),
-// ends the sleep at once; one that came just before the sleep is not lost; with neither, it lasts its time.
+// ---------------------------------------------------------------- text from outside in the store
 // An event, a reminder or a timer made while text from outside was in view keeps its mark: in the file (only where it
 // is set, so a file of an earlier version reads as unmarked), through a restart, and through every later change, a
 // Settings edit from a copy read before the mark included; a timer changed while a page is in view takes one.
@@ -474,7 +472,7 @@ void test_marks_kept() {
     CHECK(store.update_event(planted) && store.update_event(stale));
     events = store.events();
     CHECK(events.size() == 2 && events[0].outside && events[0].notes == "Edited in Settings" && !events[1].outside);
-    // A timer added to keeps its mark, and takes one when changed while a page is in view; restarted, likewise.
+    // A timer added to keeps its mark, and takes one when changed while a page is in view.
     CHECK(store.extend_timer(tea, 60) && store.extend_timer(eggs, 60, true));
     timers = store.timers();
     CHECK(timers.size() == 2 && timers[0].outside && timers[1].outside);
@@ -483,6 +481,9 @@ void test_marks_kept() {
     store.clear_events();
 }
 
+// ---------------------------------------------------------------- the main loop's sleep
+// The main loop sleeps in uiq::wait until its next work (ZB-036): something posted, or a key (wake),
+// ends the sleep at once; one that came just before the sleep is not lost; with neither, it lasts its time.
 void test_ui_wake() {
     g_test = "the main loop's sleep and what wakes it";
     auto timed = [](void (*f)()) {

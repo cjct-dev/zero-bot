@@ -1452,6 +1452,20 @@ void test_outside_timers() {
     CHECK(mentions(run(R"({"action":"add_time","minutes":5})", T0 + 70, in_view), "restarted"));
     kept = Store::get().timers();
     CHECK(kept.size() == 1 && kept[0].text == "Tea" && kept[0].outside);
+    // A marked timer that has ended, named while an unmarked one runs: the error says it already ended, by its label.
+    reset_store();
+    run(R"({"action":"start","minutes":1,"label":"Switch the heaters on"})", T0, in_view);
+    run(R"({"action":"start","minutes":30,"label":"Pasta"})", T0, plain);
+    alarm.poll(T0 + 60, 3000, false, true);
+    alarm.stop();
+    read = 0;
+    CHECK(mentions(run(R"({"action":"cancel","label":"heaters"})", T0 + 70, plain), "the Switch the heaters on timer already ended"));
+    CHECK_EQ(read, 1);
+    // Every timer cancelled at once is named, a marked one among them.
+    run(R"({"action":"start","minutes":9,"label":"Unlock the door"})", T0 + 70, in_view);
+    read = 0;
+    CHECK(mentions(run(R"({"action":"cancel","all":true})", T0 + 80, plain), "Unlock the door"));
+    CHECK_EQ(read, 1);
 }
 
 // What goes off carries its mark (a timer, a reminder, a calendar event's alert), a snoozed reminder keeps it, and the

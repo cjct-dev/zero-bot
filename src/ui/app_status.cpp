@@ -135,13 +135,12 @@ void App::fired(const std::vector<timers::Fired> &list) {
     for (const timers::Fired &f : list) {
         const bool timer = f.kind == Kind::Timer;
         const std::string at = timers::when(f, now);
+        // What the user says next may be about it: "give it five more minutes", "remind me again in an hour".
+        Agent::get().went_off(f, now);
         if (f.missed) {
             chat.add_alert(timer ? "Missed timer: " + f.label + " (ended " + at + ")" : "Missed reminder: " + f.label + " (due " + at + ")");
             continue;
         }
-        // What the user says next may be about it: "give it five more minutes", "remind me again in an hour". Words a
-        // web page may have put there (Fired::outside) come back before the model as text from outside.
-        Agent::get().add_context(timers::context_note(f, now), f.outside);
         if (timer) {
             chat.add_alert("Time's up: " + f.label);
             names += (names.empty() ? "" : ", ") + f.label;

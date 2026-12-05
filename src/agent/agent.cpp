@@ -17,6 +17,7 @@
 #include "core/activity.h"
 #include "core/result.h"
 #include "core/settings.h"
+#include "core/timers.h"
 #include "platform/audio.h"
 #include "platform/sys.h"
 
@@ -163,6 +164,7 @@ void Agent::say(const std::string &text) {
 }
 
 void Agent::add_context(const std::string &note, bool outside) {
+    if (note.empty()) return;
     std::lock_guard<std::mutex> lk(mtx_);
     const time_t now = time(nullptr);
     if (now - context_at_ >= 600) {
@@ -172,6 +174,10 @@ void Agent::add_context(const std::string &note, bool outside) {
     context_ += (context_.empty() ? "" : " ") + note;
     context_outside_ = context_outside_ || outside;
     context_at_ = now;
+}
+
+void Agent::went_off(const timers::Fired &fired, time_t now) {
+    if (!fired.missed) add_context(timers::context_note(fired, now), fired.outside);
 }
 
 void Agent::set_state(AgentState s, const std::string &detail) {

@@ -165,7 +165,9 @@ reminder in a list (`reminder_json`), a timer's label in any timer result, an er
 `src/core/timers.cpp`, through `timers::ToolEnv`). So does a marked reminder, timer or event alert going off: its note
 rides with the user's next message (`Agent::add_context`, given the mark), and from that message on what the model sees
 holds text from outside. A reminder a page set therefore steers nothing after the conversation that read the page
-without the user's yes. The mark is never shown to the model: results read the same, marked or not.
+without the user's yes. The mark is never shown to the model: results read the same, marked or not. The device's
+status reads the Wi-Fi network's name back the same way when the device is not on a network the user has set up for
+the smart home ([device](device.md#safety-and-privacy)): a hotel's name is someone else's words.
 
 ## Sensitive numbers
 
@@ -182,8 +184,9 @@ characters that show as nothing (zero-width spaces, bidirectional marks, Unicode
 carry words the user never sees. What ordinary text needs stays: a zero-width joiner between two characters that show,
 as emoji and Persian need, one text or emoji style after a character, the flags made of tags. Memories, list items and
 list names, calendar titles and notes, reminder texts and timer labels as the model saves them, the names of places and
-shares, a search result's title and source, and the name of the Wi-Fi network in the device's status all pass through it. A memory or event typed in Settings is only trimmed (ZB-144).
-A search result's own text and the `look` tool's answer reach the model as they came, cut to length.
+shares, a search result's title and source, and the name of the Wi-Fi network in the device's status all pass through
+it. A memory or event typed in Settings is only trimmed (ZB-144). A search result's own text and the `look` tool's
+answer reach the model as they came, cut to length.
 
 ## Cards
 

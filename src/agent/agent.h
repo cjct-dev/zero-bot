@@ -14,6 +14,8 @@
 #include "agent/card.h"
 #include "core/util.h"
 
+namespace timers { struct Fired; }
+
 // Speaking: an answer that is heard (a spoken request's, with spoken replies on) is being given; talking over
 // it stops it (interrupt_speech). Answering: an answer that is only shown (a typed request's, or any with
 // spoken replies off: ZB-091) is being given: talking over it does not stop it.
@@ -63,8 +65,13 @@ public:
     // which what they say next may well be about ("give it five more minutes"). It rides along
     // with their next message, if that comes within ten minutes. `outside`: it holds words that may be
     // a web page's (a reminder set while one was in view, Reminder::outside), so from that message on
-    // what the model sees holds text from outside (agent/consent.h).
+    // what the model sees holds text from outside (agent/consent.h). An empty note is nothing.
     void add_context(const std::string &note, bool outside = false);
+    // A timer, a reminder, an alarm or a calendar alert has gone off (timers::Alarm): what the model is told
+    // of it (timers::context_note) rides with the user's next message, marked when its words may be a page's
+    // (Fired::outside). One missed while the app was closed is only shown, so nothing. The app (App::fired)
+    // and --chat's /due both come here, each showing it in its own way.
+    void went_off(const timers::Fired &fired, time_t now);
 
     AgentState state();
     std::string detail();       // e.g. the tool currently running

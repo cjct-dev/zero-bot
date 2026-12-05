@@ -272,7 +272,9 @@ replaces, two of them one at a time; other words after the yes are asked about a
 nothing from outside
 (saved at once), a reminder set from a photo's sign that goes off after a new conversation (`/due`: the smart-home change
 its note leads to waits for the user's yes; set with nothing from outside, beside a timer whose alarm's note rides along
-too, it goes ahead), a new conversation or ESC while a slow web search runs (nothing of the old request in the new
+too, it goes ahead), the device's status with a stand-in `nmcli` (on a network the user has not set up for the smart
+home the Wi-Fi name makes a memory asked for next wait for a yes; on the user's own, saved with a home, it does not), a
+new conversation or ESC while a slow web search runs (nothing of the old request in the new
 conversation, what was typed meanwhile answered on its own), and the first request's size (a tripwire at 34,000 bytes, raised from 32,000 for the list tool, for a plain
 set-up, with every tool offered: web search, ten radio stations, a home, and with every tool and a full memory of 2,000 bytes; raise it knowingly). With no `ZB_EXP_*` variable
 set nothing sent or done changes (checked here). Add a scenario here with any change to `agent.cpp` or `llm.cpp`.
@@ -533,9 +535,11 @@ certificates), `homekit/` (a HomeKit bridge), `hue/` (a Hue Bridge, with test ce
 ## The app's test modes and switches
 
 **Command-line modes** in `src/main.cpp` (work in the `cli` build): `--ask "text"`, `--ask-wav FILE.wav` (a spoken
-request, transcribed by the service), `--chat` (`/wav FILE.wav` in it is a spoken request too; `/due MINUTES` lets the
-timers, reminders and calendar alerts due that much later go off as on the device, printed as `[due] label`, their notes
-riding with the next request; it is no turn of its own in the records), `--tool NAME 'JSON'` (the
+request, transcribed by the service), `--chat` (`/wav FILE.wav` in it is a spoken request too; in a build with the
+experiments only, the tests' own, `/due MINUTES` lets the timers, reminders and calendar alerts due that much later go
+off as on the device (`Agent::went_off`, as `App::fired` calls it), printed as `[due] label`, their notes riding with
+the next request; it is no turn of its own in the records, and `--help` names it only in such a build; elsewhere it
+would take the user's own reminders from the store), `--tool NAME 'JSON'` (the
 result on standard output, each card it adds for the screen on standard error), `--steer "text"` / `--steer-wav FILE.wav`
 (inject input during the first tool), `--talk-over MS[+LATE][:text]` (hold the microphone open during a request; with
 `--talk-at tool|answer`, from its first tool or once its answer has begun, as TAB does; with `+LATE`, the words arrive

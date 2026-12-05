@@ -366,11 +366,14 @@ Things in that loop that exist for a reason; do not remove them without re-runni
   (`Due::outside`, `timers::Fired::outside`; a snoozed reminder keeps it) to its context note (below). Timer labels
   go through `clean_text` as the timer tool takes them. The mark is never shown to the model: results, descriptions
   and schemas read the same, marked or not. The device's status gives the Wi-Fi network's name cleaned, capped at 32
-  bytes and as a value of its own, and does not mark it: smart_home exists only on networks the user has set up.
+  bytes and as a value of its own, and reads it back as text from outside unless the device is on a network the user
+  has set up for the smart home (`home::network_now`, `home::scanned`): a hotel's name is someone else's words, and
+  memories and lists are kept on any network; a home's name is the user's own.
 - **Context notes** (`Agent::add_context`): something the user saw or heard without the model
   taking part (a timer's alarm, a reminder that went off) rides along with their next message,
   within ten minutes, so that "give it five more minutes" means something to the model. Its words
-  are `timers::context_note`'s, for the app (`App::fired`) and for `--chat`'s `/due` alike. A note
+  are `timers::context_note`'s, added by `Agent::went_off`, which both the app (`App::fired`) and the test
+  build's `--chat` `/due` call. A note
   about a marked record (`add_context(note, true)`) makes what the model sees hold text from outside:
   `absorb_inputs` calls `consent::saw_untrusted_text()` after that message's `consent::user_spoke`,
   so the mark counts from that message, survives a new conversation started before it, and is trimmed

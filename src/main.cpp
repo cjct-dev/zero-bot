@@ -64,9 +64,12 @@ const Option kOptions[] = {
     {"--ask", "\"text\"", 1, "run one request through the agent and print what happens",
      [](Args &a, char **v, int &i, int) { a.ask = v[++i]; }},
     {"--chat", "", 0, "interactive text conversation on the terminal (/new starts a new one;\n"
-                      "/wav FILE.wav says a request aloud, as --ask-wav does; /due MINUTES lets\n"
-                      "what is due that much later go off, as on the device; /save saves it\n"
-                      "as SPACE twice does on the device: diagnostics, temporary)",
+                      "/wav FILE.wav says a request aloud, as --ask-wav does; /save saves it\n"
+                      "as SPACE twice does on the device: diagnostics, temporary"
+#if ZB_EXPERIMENTS
+                      "; in this test\nbuild, /due MINUTES lets what is due that much later go off, as on the device"
+#endif
+                      ")",
      [](Args &a, char **, int &, int) { a.chat = true; }},
     {"--ask-wav", "FILE.wav", 1, "run one spoken request: the recording (16-bit mono, 16 kHz) is transcribed by\n"
                                  "the speech-to-text service, and the answer spoken as on the device (not with\n"
@@ -224,11 +227,12 @@ bool said_aloud(const std::string &line, const std::function<void(const std::str
     return true;
 }
 
-// "/due MINUTES" in --chat: the timers, reminders and calendar alerts due by MINUTES from now go off, as on the
-// device (App::fired, without the banner, the sound or the speech): each is printed as "[due] its label", and what the
-// model is told of it rides with the next request (timers::context_note). Only they see the time moved on. False for
-// any other line.
-bool went_off(const std::string &line) {
+#if ZB_EXPERIMENTS
+// "/due MINUTES" in --chat (test builds only: it takes the user's own reminders and alerts from the store): the
+// timers, reminders and calendar alerts due by MINUTES from now go off, as on the device (Agent::went_off, as
+// App::fired calls it, without the banner, the sound or the speech): each is printed as "[due] its label", and what
+// the model is told of it rides with the next request. Only they see the time moved on. False for any other line.
+bool come_due(const std::string &line) {
     if (line.compare(0, 5, "/due ") != 0) return false;
     double minutes = 0;
     if (!util::to_number(line.substr(5), minutes) || minutes < 0 || minutes > 7 * 24 * 60) {
@@ -241,10 +245,11 @@ bool went_off(const std::string &line) {
     for (const timers::Fired &f : alarm.poll_reminders(now, sys::now_ms(), false, true)) due.push_back(f);
     for (const timers::Fired &f : due) {
         printf("[due] %s%s\n", f.label.c_str(), f.missed ? " (missed)" : "");
-        if (!f.missed) Agent::get().add_context(timers::context_note(f, now), f.outside);
+        Agent::get().went_off(f, now);
     }
     return true;
 }
+#endif
 
 // --talk-over's microphone closes. What was said (none: as if cancelled) is handed over at once, or `late`
 // ms after, as App::when_online does while it connects to the phone.
@@ -622,7 +627,7 @@ void run_request(const std::string &text, std::vector<int16_t> pcm = {}) {
 }
 
 // --chat: a request a line, until the input ends. "/new" starts a new conversation, "/save" saves it,
-// "/wav FILE.wav" says a request aloud and "/due MINUTES" lets what is due by then go off.
+// "/wav FILE.wav" says a request aloud, and in a test build "/due MINUTES" lets what is due by then go off.
 void chat_loop() {
     std::string line;
     while (printf("> "), fflush(stdout), std::getline(std::cin, line)) {
@@ -641,7 +646,10 @@ void chat_loop() {
             printf("[%s]%s%s\n", activity::saved_toast(r).c_str(), r.path.empty() ? "" : " ", r.path.c_str());
             continue;
         }
-        if (said_aloud(line, run_request) || went_off(line)) continue;
+#if ZB_EXPERIMENTS
+        if (come_due(line)) continue;
+#endif
+        if (said_aloud(line, run_request)) continue;
         if (!util::trim(line).empty()) run_request(line);
     }
 }
